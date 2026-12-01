@@ -202,6 +202,9 @@ def test_legacy_frozen_request_limits_and_bytes_survive(prepared, schema, record
     path = prepared["plan_path"]
     plan = json.loads(path.read_bytes())
     plan["schema_version"] = schema
+    plan.pop("catalog_sha256")
+    for field in ("model", "effort", "catalog_sha256"):
+        plan["spec"].pop(field)
     if schema < 4:
         plan.pop("acceptance_policy")
     if schema < 3:

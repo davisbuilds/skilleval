@@ -19,10 +19,10 @@ network access, host credentials, or host configuration. Local shell commands
 remain inside the existing solver boundary. Hosted search happens at the model
 provider, through the fixed inference gateway.
 
-The pinned Sol catalog normally selects Responses Lite, which does not admit
+The default catalog selects Responses Lite, which does not admit
 hosted web search. Opting in derives a guest catalog with `use_responses_lite`
 disabled for the selected model and uses regular Responses at the same fixed
-upstream. The model, reasoning effort and native tool mode are preserved. The
+upstream. The explicitly selected model, reasoning effort and native tool mode are preserved. The
 original catalog remains unchanged; the native receipt records the source and
 effective catalog identities and the adaptation. Existing offline runs retain
 their original catalog and transport defaults. [GATEWAY.md](GATEWAY.md) owns the
@@ -87,8 +87,11 @@ inspects; lack of a full authenticated capture alone is not an evidence failure.
 Later verification can encounter a changed page;
 record that distinction rather than retroactively changing the original evidence.
 
-Paired runs should use the same model, effort, search setting, context and budget
-policy. Run them close together and retain their order and times. The live web
+Within each pair, runs use the same model, effort, search setting, context and
+budget policy. A comparison across models uses separately frozen studies sharing
+the task and skill inputs; compare ON minus OFF within each model before
+describing differences between models. One pair per model does not establish a
+model-specific skill effect. Run them close together and retain their order and times. The live web
 and provider retrieval can still differ between attempts; this is a limit on
 reproducibility, not a reason to silently supply one arm's results to the other.
 

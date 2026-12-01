@@ -4,7 +4,10 @@ This reference covers the Codex gateway. [Claude subscription judges](CLAUDE-JUD
 use their unmodified native client for authentication and do not pass through it.
 
 `skilleval.gateway` supplies an explicit, bounded host inference capability for
-Codex CLI with adapter baseline **0.164.0**, **gpt-6.1-sol**, **high** reasoning.
+Codex CLI with adapter baseline **0.164.0**, default model **gpt-6.1-sol** and
+**high** reasoning. Task callers can explicitly select a model and supported
+effort from a hash-pinned catalog; the broker validates every request against
+that selection. Existing judge profiles retain their own model and effort.
 Stable same-major upgrades at or above that baseline may run qualification; the
 actual version is recorded and native protocol controls must pass again. Older,
 new-major, prerelease, and unknown versions require adapter review. This route uses an
@@ -170,7 +173,7 @@ not a claim of equivalence with every interactive Codex feature.
 ### Opt-in native web search
 
 `codex_provider_config(..., web_search=True)` selects live native web search.
-The controller derives a separate guest catalog with only the selected Sol
+The controller derives a separate guest catalog with only the selected model
 entry's `use_responses_lite` disabled; the source catalog is unchanged. The
 matching `broker_scope(..., web_search=True)` uses regular Responses at the same
 fixed ChatGPT endpoint. Responses Lite rejects hosted web search. This is one

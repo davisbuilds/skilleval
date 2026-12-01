@@ -310,6 +310,9 @@ def parser() -> argparse.ArgumentParser:
     native_run.add_argument("--image-sha256", required=True)
     native_run.add_argument("--catalog", type=Path, help="Required for Codex")
     native_run.add_argument("--auth-file", type=Path, help="Required for Codex")
+    native_run.add_argument("--model", help="Codex task model (default: gpt-6.1-sol)")
+    native_run.add_argument("--effort", help="Codex task reasoning effort (default: high)")
+    native_run.add_argument("--catalog-sha256", help="Pinned digest for a selected Codex catalog")
     native_run.add_argument("--judge", choices=JUDGE_PROFILES, default="codex-sol")
     native_run.add_argument(
         "--claude-binary", type=Path, help="Existing native Claude Code executable"
@@ -722,7 +725,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
         return study_report
     if args.command == "native":
         from skilleval.budgets import native_deadline
-        from skilleval.gateway import native_limits
+        from skilleval.gateway import EFFORT, MODEL, native_limits
         from skilleval.grading import _read_regular
         from skilleval.runner import run_native
 
@@ -756,6 +759,9 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             skill_digest=args.skill_sha256,
             investigation=None if args.mode != "judge" else args.judge_policy == "investigative",
             web_search=args.web_search,
+            model=args.model if args.model is not None else MODEL,
+            effort=args.effort if args.effort is not None else EFFORT,
+            catalog_sha256=args.catalog_sha256,
         )
     if args.command == "judge":
         from skilleval.judge import (
