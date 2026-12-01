@@ -405,6 +405,7 @@ def _publish_receipt(output: Path, report: dict[str, Any]) -> None:
             "web_search",
             "effective_catalog_sha256",
             "catalog_adaptation",
+            "web_search_profile",
             "scope",
             "admitted",
             "scored_admitted",
@@ -989,6 +990,8 @@ def run_native(
     if web_search:
         report["web_search"] = True
     request_records: list[dict[str, Any]] = []
+    source_outputs: list[tuple[str, int]] = []
+    source_output_bytes = 0
     observation_lock = threading.Lock()
     observation_failure: str | None = None
     protocol_rejections: list[dict[str, Any]] = []
@@ -1008,6 +1011,15 @@ def run_native(
     }
     native_started: float | None = None
     collection_started: float | None = None
+
+    def observe_search_response(text: str, request_id: int) -> None:
+        nonlocal source_output_bytes
+        with observation_lock:
+            size = len(text.encode("utf-8"))
+            if source_output_bytes + size > max_artifact_bytes:
+                raise RequestObservationLimitError("source output observation limit exceeded")
+            source_outputs.append((text, request_id))
+            source_output_bytes += size
 
     def collect_request_observation(raw: bytes) -> None:
         record: dict[str, Any] = {
@@ -1030,9 +1042,10 @@ def run_native(
                 else "invalid"
             )
             if web_search:
-                from skilleval.web_replay import request_observation
+                from skilleval.web_replay import request_observation, source_request_observation
 
                 record["web_replay"] = request_observation(body)
+                record["source_content"] = source_request_observation(body, source_outputs)
             record["context"] = context_guard.request_context(raw)
             context_guard.check_request_context(
                 record["context"],
@@ -1056,7 +1069,6 @@ def run_native(
                     limits.timeout_seconds,
                     limits.max_concurrent_requests,
                 ),
-                web_search=web_search,
             )
         except ValueError:
             if len(protocol_rejections) < 4:
@@ -1093,7 +1105,8 @@ def run_native(
         catalog_bytes = effective_catalog(catalog.read_bytes(), web_search=web_search, model=model)
         if web_search:
             report["effective_catalog_sha256"] = hashlib.sha256(catalog_bytes).hexdigest()
-            report["catalog_adaptation"] = "native-web-search-responses-v1"
+            report["catalog_adaptation"] = "none"
+            report["web_search_profile"] = "native-standalone-web-v1"
         config = codex_provider_config(
             8765,
             Path(GUEST_ROOT) / "models.json",
@@ -1108,6 +1121,7 @@ def run_native(
             "max_artifact_bytes": max_artifact_bytes,
             "max_artifact_files": max_artifact_files,
             "context_control": context_control,
+            "web_search": web_search,
         }
         entries = [("task/" + name, data, executable) for name, data, executable in files]
         entries += [
@@ -1120,6 +1134,17 @@ def run_native(
             ("native/context_guard.py", Path(context_guard.__file__).read_bytes(), False),
             ("native/solver_boundary.py", Path(solver_boundary.__file__).read_bytes(), False),
         ]
+        if web_search:
+            entries.extend(
+                [
+                    ("native/openbench_gateway.py", Path(vendor.__file__).read_bytes(), False),
+                    (
+                        "native/OPENBENCH_LICENSE",
+                        Path(vendor.__file__).with_name("OPENBENCH_LICENSE").read_bytes(),
+                        False,
+                    ),
+                ]
+            )
         if skill_bundle is not None and skill_digest is not None:
             from skilleval.treatments import install_skill, request_observer
 
@@ -1165,6 +1190,7 @@ def run_native(
             Path(session.ticket["runtime_home"]) / "b",
             limits=limits,
             request_observer=observe_request,
+            search_response_observer=observe_search_response if web_search else None,
             test_transport=synthetic_transport,
             web_search=web_search,
             model=model,
@@ -1400,9 +1426,12 @@ def run_native(
             report["broker_receipts"] = broker.receipts
             report["broker_clean"] = broker.clean
             report["request_count"] = sum(row.get("event") == "request" for row in broker.receipts)
+            report["search_request_count"] = sum(
+                row.get("event") == "search_request" for row in broker.receipts
+            )
             report["request_budget"] = {
                 "admitted_limit": limits.max_requests,
-                "admitted": report["request_count"],
+                "admitted": report["request_count"] + report["search_request_count"],
                 "request_limit_rejections": sum(
                     row.get("event") == "rejected" and row.get("code") == "request_limit"
                     for row in broker.receipts

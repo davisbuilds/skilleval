@@ -41,9 +41,26 @@ It retains the observed Codex identity and leaves binary equivalence unverified.
 The caller supplies canonical events and adapter parse errors; choosing a surface
 does not itself validate a raw RPC transcript or establish adapter correctness.
 
-The native runner supplies the host broker's provider-request receipts as an
-independent core-total cross-check. Reconciliation checks request identity,
-model, completion, usage fields and arithmetic before comparing summed provider
+The native runner supplies only host broker `request` events (inference) as an
+independent core-total cross-check. Standalone native web calls have separate
+`search_request` events and no token-usage observation. Native `request_count`
+counts inference requests; `search_request_count` counts admitted search requests.
+The shared mechanical backstop counts both, so `request_budget.admitted` is their
+sum, including failed upstream attempts that consumed admission. Request-body
+observations remain inference-only. Study and handoff projections preserve an
+observed search count; absent legacy fields remain unknown rather than zero.
+Search records never receive invented zero token usage or enter model-token
+reconciliation.
+
+Decoded search output is held temporarily by the host observer, bounded by the
+selected `max_artifact_bytes` collection budget. The shared request backstop also
+bounds search admissions; there is no separate 256-call cutoff. Per-request
+source/fragment identity diagnostics sample at most 256 entries and expose
+omitted counts as unknown. A positive text match concerns that retained passage,
+not exhaustive coverage of every source or fragment.
+
+Reconciliation checks request identity, model, completion, usage fields and
+arithmetic before comparing summed provider
 input/output/total with the terminal native counts. When supplied, incomplete
 provider evidence prevents complete accounting; a mismatch or invalid evidence
 invalidates it. Without provider observations, nonzero native usage can remain a

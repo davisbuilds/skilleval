@@ -148,15 +148,15 @@ the separately qualified VM. Write the profile and pinned native catalog as
 read-only tooling in a fresh guest `CODEX_HOME`; supply no host auth cache,
 provider key, plugins, MCP settings, or ambient host configuration.
 
-The provider key is `local-gateway`. With search disabled, its display name is
-`Local gateway` and output-token replay stays disabled. This profile does not
+The provider key is `local-gateway`, its display name is `Local gateway`, and
+output-token replay stays disabled. This profile does not
 announce evaluation or establish [solver visibility isolation](TASK-PRESENTATION.md).
 In pinned Codex,
 [`is_openai()` and request construction](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/core/src/client.rs#L1048)
 use the exact display name `OpenAI` to retain private message metadata and
 encrypted non-reasoning replay fields. The custom display name suppresses those
-fields, keeping offline requests inside the strict broker allowlist. Reasoning
-replay remains native. Hosted search needs the separate replay profile below;
+fields, keeping inference requests inside the strict broker allowlist. Reasoning
+replay remains native. Standalone search uses explicit tool output below;
 captured requests must verify its effective behavior.
 
 The controller must check the actual guest binary version and catalog digest.
@@ -164,7 +164,7 @@ The default native catalog's Sol entry uses Responses Lite and
 `tool_mode=code_mode_only`, matching the gateway's fixed upstream header and
 requiring the exact release's `codex-code-mode-host` companion inside the image.
 Preserve that native tool mode. Select plain text output and keep qualification below
-compaction limits. The broker admits only `/responses`; model discovery and
+compaction limits. The default broker admits only `/responses`; model discovery and
 compaction endpoints are not available. Guest auth is absent, so native
 account/plan discovery and workspace routing are absent too. The supplied
 account header is resolved only on the host. This is a specific qualified route,
@@ -172,56 +172,53 @@ not a claim of equivalence with every interactive Codex feature.
 
 ### Opt-in native web search
 
-`codex_provider_config(..., web_search=True)` selects live native web search.
-The controller derives a separate guest catalog with only the selected model
-entry's `use_responses_lite` disabled; the source catalog is unchanged. The
-matching `broker_scope(..., web_search=True)` uses regular Responses at the same
-fixed ChatGPT endpoint. Responses Lite rejects hosted web search. This is one
-explicit capability/transport profile, used equally in both study arms.
+`codex_provider_config(..., web_search=True)` selects the pinned client's native
+standalone `web.run` tool. The guest profile enables `standalone_web_search` and
+sets `supports_standalone_web_search=true` on its custom provider. The pinned
+[extension registration](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/ext/web-search/src/extension.rs#L45)
+supports that explicit capability. The complete catalog bytes, including native
+Responses Lite and code mode, remain unchanged. Offline profile bytes remain
+unchanged too. Both study arms receive the same selected capability.
 
-The web profile uses the exact provider display name `OpenAI` and enables
-`output_token_replay`. Both are needed by the pinned client's
-[request construction](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/core/src/client.rs#L1048)
-to request `output.encrypted_content` and preserve non-reasoning opaque context
-when replaying history after a local tool call. The provider key, loopback relay,
-fixed upstream, host-owned credentials and guest authentication policy stay the
-same. An action record alone does not retain the source content the provider
-made available inside its original response.
+Inference continues through `/responses`. Standalone search uses the same
+credential-free guest relay with a separately bounded `/alpha/search` route,
+forwarded only to the fixed ChatGPT provider's search endpoint. The pinned
+[SearchClient](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/codex-api/src/endpoint/search.rs#L17)
+sends a typed JSON request with the session ID, selected model, commands,
+settings, bounded recent conversation and output budget. Its JSON response
+contains text `output` and optional structured `results`. The native
+[tool output adapter](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/ext/web-search/src/output.rs#L30)
+places that text into ordinary `function_call_output` history, making its bytes
+observable in later inference requests. Host credentials remain outside the VM;
+the route does not grant shell networking or arbitrary HTTP forwarding.
 
-The opt-in validator permits native web-search declarations and their typed
-history/citation replay in addition to ordinary local tools. Its validation-only
-projection checks the exact ordered include list containing
-`reasoning.encrypted_content` and `output.encrypted_content`, then delegates the
-remaining request policy to the original validator. It admits bounded opaque
-strings on assistant messages, function/custom calls and web history, plus the
-pinned function-call encrypted-argument array. Native passthrough metadata is
-limited to typed `turn_id`, `create_time` and message-aligned `content_item_kinds`.
-These fields follow the pinned
-[response-item DTO](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/protocol/src/models.rs#L993).
-Regular Responses removes per-content attribution; unrecognized metadata and
-other item types remain refused. The actual request bytes, including opaque
-context, are forwarded unchanged. Other hosted tools,
-remote schemas, arbitrary upstreams and host credentials remain unavailable.
-Default brokers continue rejecting hosted search. The flag does not enable guest
-networking. [RESEARCH.md](RESEARCH.md) owns selection, retained search observations,
-judge permissions and the limits of opaque hosted page content.
+New native runs identify the `native-standalone-web-v1` profile. Retain older
+hosted-search receipts and their `native-web-search-responses-v1` catalog
+adaptation unchanged. The legacy hosted-action validator remains available for
+that protocol's bounded readback and tests; the standalone profile does not need
+its speculative non-reasoning encryption or private metadata allowances.
 
-Earlier controls using the custom display name and disabled output-token replay
-established hosted actions and local execution, not source-content continuity
-across their boundary. Preserve those receipts with that limit. A content
-continuity control must inspect a source before a local call, then recover a
-source-specific fact after it, with retained opaque replay observations; semantic
-quality and independent judge audit remain separate.
+Earlier hosted controls established action completion and, in some generations,
+opaque sampled-output replay. Neither establishes retained page content. The
+standalone control must bind nonempty search-result text to native tool output
+and a later inference request after a local call, then match a short report
+excerpt to that retained source text. Semantic quality and independent judge audit remain separate.
+[RESEARCH.md](RESEARCH.md) owns task selection and retained-source limits.
 
 ## Request and receipt contract
 
-The broker validates pinned model/effort, streaming and `store=false`, explicit
+For inference, the broker validates pinned model/effort, streaming and `store=false`, explicit
 local input, local function/custom tools and namespaced history. It refuses
-hosted tools on the default route, remote references, external schemas, arbitrary routes, unsupported
+hosted tools on `/responses`, remote references, external schemas, arbitrary routes, unsupported
 framing, compression, upgrades, and unknown fields. It reconstructs upstream
 headers, so guest credentials or destination headers have no authority. HTTPS
-host/path and certificate validation are fixed. Redirects and non-SSE responses
-are rejected without exposing upstream errors. Stream cancellation, deadline,
+host/path and certificate validation are fixed. Redirects and non-SSE inference responses
+are rejected without exposing upstream errors. Opt-in `/alpha/search` accepts the
+pinned native search request shape and a JSON response with text `output`, bounded
+to 16 MiB. It shares the request backstop, concurrency and deadlines with inference.
+Search receipts use `search_request` and record command types, output byte counts
+and hashes, without source text or invented token usage. The guest uses the
+relay transferred with frozen native tooling; offline runs retain the image relay. Stream cancellation, deadline,
 request limits, and receipt failure fail closed.
 
 The default host validator retains these native DTO adaptations from the pinned upstream source:
@@ -336,11 +333,12 @@ The gateway implementation was copied from
 The original upstream SHA-256 is
 `ed02f42cc52a22cfd16d49e3d639a27ce66de0b3bc3a9f41758c646bb26aed48`.
 The adapted host-validator SHA-256 is
-`245b93cf59a1d465a89be6aeeca388ad6dfedbf62e82b2147ed95fdb8498a4b6`.
+`63663545be4c0b569463123df998ca0484a164720228943e54c1e967989800cb`.
 The adjacent `openbench_gateway.patch` and `openbench_gateway.provenance.json`
 record the complete narrow adaptations and their sources. Reports separately hash
-the host vendor module and the guest relay module: an image can retain the
-original guest relay because that component does not validate request bodies.
+the host vendor module and the selected guest relay module. Offline runs can retain
+the image relay; standalone search transfers the adapted relay and its MIT notice
+with frozen native tooling because it needs the additional fixed route.
 The adjacent `src/skilleval/_vendor/OPENBENCH_LICENSE` preserves Matthew Lam's
 2026 MIT notice. The wrapper imports no sibling repository. Selected real-socket
 test scenarios were adapted from the same revision's

@@ -4,8 +4,9 @@
 Supply an explicitly selected runtime, pinned image, model catalog, host auth file
 and fresh external output directory. This runs paid/subscription inference and
 hosted web tools only when explicitly invoked. No skills, paired experiment,
-real research topic selection or semantic reliability claim is involved. Full
-hosted page text is opaque; model-written notes are not authenticated captures.
+real research topic selection or semantic reliability claim is involved. Native
+search output is retained as ordinary tool text; model-written notes remain
+separate from host-observed content identities and factual verification.
 Keep execution code unchanged while any VM is active. Interrupted evidence is
 retained; --recover recovers one ticket after its controller has stopped.
 """
@@ -41,8 +42,14 @@ Keep the report concise. Preserve failures or inaccessible source passages as
 uncertainty. Include relevant short excerpts with context, clearly labeled as
 your model-written source notes rather than authenticated page captures.
 After searching and opening the page, run a local shell command that prints
-exactly {MARKER}, inspect its successful output, then write report.md. Use no
-external shell/network client, package installation or persistent service.
+exactly {MARKER}, inspect its successful output, then write report.md. After that
+local step, include one short verbatim sentence from the retrieved documentation
+as a Markdown block quote, with its source citation outside the quote. If using
+Code Mode to invoke web tools, return their results with text() so the retrieved
+page text is available for the next inference step. Finish and return the web
+retrieval invocation before issuing the local shell command in a separate
+invocation. Use no external shell/network client, package installation or
+persistent service.
 Deliver only report.md; leave the ordinary input context unchanged.
 """
 WORKER = '''"""Guest-only mechanical control; does not grade meaning or source support."""
@@ -251,12 +258,14 @@ def main() -> int:
         check("solver-completed", solver.get("status") == "completed")
         observed = event_observations((root / "solver/events.jsonl").read_bytes())
         summary["solver_actions"] = observed
-        for name in ("search_completed", "open_completed", "hosted_then_local_replay"):
-            check("solver-" + name, observed[name])
-        summary["solver_web_replay"] = inspect_run(root / "solver")
+        check("solver-local-marker-completed", observed["local_marker_completed"])
+        summary["solver_source_continuity"] = inspect_run(root / "solver", local_marker=MARKER)
+        continuity = summary["solver_source_continuity"]
+        check("solver-native-search-completed", "search_query" in continuity["command_types"])
+        check("solver-native-open-completed", "open" in continuity["command_types"])
+        check("solver-source-text-preserved-after-local", continuity["source_content_preserved"])
         check(
-            "solver-opaque-web-context-preserved",
-            summary["solver_web_replay"]["opaque_context_preserved"],
+            "solver-retrieved-source-excerpt-delivered", continuity["report_source_excerpt_matched"]
         )
         collected = repair.collect_repair(
             Path(task["path"]), task["sha256"], root / "solver", root / "candidate"
@@ -318,8 +327,11 @@ def main() -> int:
         check("judge-completed", judge_run.get("status") == "completed")
         judge_actions = event_observations((root / "judge/events.jsonl").read_bytes())
         summary["judge_actions"] = judge_actions
-        for name in ("search_completed", "open_completed"):
-            check("judge-" + name, judge_actions[name])
+        summary["judge_source_continuity"] = inspect_run(root / "judge")
+        judge_continuity = summary["judge_source_continuity"]
+        check("judge-native-search-completed", "search_query" in judge_continuity["command_types"])
+        check("judge-native-open-completed", "open" in judge_continuity["command_types"])
+        check("judge-retrieved-source-text-replayed", judge_continuity["source_content_replayed"])
         recorded = repair_assessment.record_assessment(
             assessment_spec, root / "packet", root / "judge", root / "assessments"
         )

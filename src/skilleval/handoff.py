@@ -413,6 +413,11 @@ def _consumption(
         "reported_usage_accounting": receipt.get("usage_accounting"),
         "timings": receipt.get("timings"),
         "request_count": receipt.get("request_count"),
+        **(
+            {"search_request_count": receipt["search_request_count"]}
+            if "search_request_count" in receipt
+            else {}
+        ),
         "cost": estimate_api_equivalent_cost(
             usage or {"model": model, "status": "unknown"},
             schedule if schedule is None or schedule.model == model else None,

@@ -592,13 +592,19 @@ def test_native_streams_use_pipes_instead_of_controller_file_descriptors(tmp_pat
     assert (tmp_path / "stderr.log").read_text() == "diagnostic\n"
 
 
-def test_trusted_relay_does_not_import_modules_from_task_working_directory(tmp_path: Path) -> None:
+@pytest.mark.parametrize("web_search", [False, True])
+def test_trusted_relay_does_not_import_modules_from_task_working_directory(
+    tmp_path: Path, web_search: bool
+) -> None:
     (tmp_path / "runpy.py").write_text("raise RuntimeError('task module ran with relay authority')")
     (tmp_path / "json.py").write_text("raise RuntimeError('task module ran with relay authority')")
-    command = list(guest_runner.RELAY_PREFIX)
+    command = list(guest_runner.relay_prefix(web_search=web_search))
     command[0] = sys.executable
     vendor = Path(runner.__file__).parent / "_vendor/openbench_gateway.py"
-    command[-1] = command[-1].replace("/opt/skilleval/openbench_gateway.py", str(vendor))
+    selected = (
+        guest_runner.NATIVE_RELAY_PATH if web_search else "/opt/skilleval/openbench_gateway.py"
+    )
+    command[-1] = command[-1].replace(selected, str(vendor))
     result = subprocess.run(
         [*command, "--help"],
         cwd=tmp_path,

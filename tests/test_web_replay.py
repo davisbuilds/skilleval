@@ -27,7 +27,7 @@ def test_native_request_records_keep_web_ciphertext_identity_without_its_value(
 ):
     from test_gateway import BODY
 
-    from skilleval.web_replay import inspect_run
+    from skilleval.web_replay import inspect_opaque_run as inspect_run
 
     secret = "PRIVATE_OPAQUE_WEB_RESULT"
     runtime = route["runtime"]
@@ -122,10 +122,13 @@ def test_native_request_records_keep_web_ciphertext_identity_without_its_value(
     assert observed["local_output_indexes"] == [1]
     assert secret not in json.dumps(result)
     assert secret not in (tmp_path / "run/native-audit.json").read_text()
+    from skilleval.web_replay import inspect_run as inspect_source_run
+
+    assert not inspect_source_run(tmp_path / "run")["source_content_preserved"]
     captured = inspect_run(tmp_path / "run")
     assert captured["matching_replay_observed"]
-    assert captured["completed_forwarding_observed"] is (forwarding == "complete")
-    assert captured["opaque_context_preserved"] is (forwarding == "complete")
+    assert not captured["completed_forwarding_observed"]
+    assert not captured["opaque_context_preserved"]
     assert secret not in json.dumps(captured)
     from skilleval.errors import SkillEvalError
 

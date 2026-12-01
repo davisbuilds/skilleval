@@ -76,141 +76,24 @@ def test_native_web_config_requires_opt_in() -> None:
     )
 
 
-def test_web_profile_preserves_hosted_context_across_local_tool_calls() -> None:
+def test_web_profile_uses_native_standalone_search_without_opaque_output_replay() -> None:
     offline = tomllib.loads(codex_provider_config(8123, Path("/run/models.json")))
     online = tomllib.loads(codex_provider_config(8123, Path("/run/models.json"), web_search=True))
     assert offline["model_providers"]["local-gateway"]["name"] == "Local gateway"
     assert offline["features"]["output_token_replay"] is False
-    assert online["model_providers"]["local-gateway"]["name"] == "OpenAI"
-    assert online["features"]["output_token_replay"] is True
+    assert online["model_providers"]["local-gateway"]["name"] == "Local gateway"
+    assert online["features"]["output_token_replay"] is False
+    assert online["features"]["standalone_web_search"] is True
+    assert online["model_providers"]["local-gateway"]["supports_standalone_web_search"] is True
+    assert "standalone_web_search" not in offline["features"]
+    assert "supports_standalone_web_search" not in offline["model_providers"]["local-gateway"]
     assert online["model_providers"]["local-gateway"]["base_url"] == "http://127.0.0.1:8123"
     assert online["model_providers"]["local-gateway"]["requires_openai_auth"] is False
 
 
-def replay_body() -> dict:
-    body = json.loads(json.dumps(search_body()))
-    body["include"] = ["reasoning.encrypted_content", "output.encrypted_content"]
-    body["input"][0]["internal_chat_message_metadata_passthrough"] = {
-        "turn_id": "native-turn",
-        "create_time": 1796166625.5429814,
-        "content_item_kinds": ["user_message"],
-    }
-    body["input"][1]["encrypted_content"] = "opaque-hosted-source-context"
-    body["input"][1]["internal_chat_message_metadata_passthrough"] = {"turn_id": "native-turn"}
-    body["input"][2]["encrypted_content"] = "opaque-assistant-context"
-    body["tools"].append({"type": "custom", "name": "exec"})
-    body["input"].extend(
-        [
-            {
-                "type": "custom_tool_call",
-                "call_id": "local-call",
-                "name": "exec",
-                "input": 'text("local replay marker")',
-                "encrypted_content": "opaque-local-call-context",
-                "internal_chat_message_metadata_passthrough": {"turn_id": "native-turn"},
-            },
-            {
-                "type": "custom_tool_call_output",
-                "call_id": "local-call",
-                "output": "local replay marker",
-                "internal_chat_message_metadata_passthrough": {
-                    "turn_id": "native-turn",
-                    "create_time": 1796166633.4660208,
-                },
-            },
-        ]
-    )
-    return body
-
-
-def test_web_replay_preserves_opaque_context_and_native_metadata(short_root: Path) -> None:
-    body = replay_body()
-    raw = json.dumps(body).encode()
-    observed: list[bytes] = []
-
-    def transport(raw, headers, timeout):
-        observed.append(raw)
-        return Stream(EVENT)
-
-    assert gateway.validate_body(raw, CONFIG, web_search=True) == body
-    with pytest.raises(ValueError):
-        gateway.validate_body(raw, CONFIG)
-    auth = gateway.load_chatgpt_auth(write_auth(short_root, time.time() + 600))
-    with broker_scope(
-        auth, short_root / "replay", limits=LIMITS, test_transport=transport, web_search=True
-    ) as broker:
-        assert request(broker.socket_path, body)[0] == 200
-    assert observed == [raw]
-
-
-def test_native_function_replay_retains_encrypted_arguments() -> None:
-    body = replay_body()
-    body["tools"].append(
-        {"type": "function", "name": "read", "parameters": {"type": "object", "properties": {}}}
-    )
-    body["input"].append(
-        {
-            "type": "function_call",
-            "name": "read",
-            "call_id": "read-call",
-            "arguments": "{}",
-            "encrypted_content": "opaque-call-context",
-            "encrypted_function_args": ["opaque-native-arguments"],
-            "internal_chat_message_metadata_passthrough": {"turn_id": "native-turn"},
-        }
-    )
-    assert gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True) == body
-
-
-@pytest.mark.parametrize(
-    "metadata",
-    [
-        None,
-        {"unknown": "value"},
-        {"turn_id": []},
-        {"turn_id": "x" * 257},
-        {"create_time": True},
-        {"create_time": -1},
-        {"create_time": 10**400},
-        {"content_item_kinds": ["first", "extra"]},
-        {"content_item_kinds": [False]},
-        {"content_item_metadata": []},
-        {"executed_tool_calls": []},
-    ],
-)
-def test_native_metadata_remains_typed_and_bounded(metadata: object) -> None:
-    body = replay_body()
-    body["input"][0]["internal_chat_message_metadata_passthrough"] = metadata
-    with pytest.raises(ValueError, match="inference policy"):
-        gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True)
-
-
-@pytest.mark.parametrize("value", [None, {}, [], "", "x" * (8 * 1024 * 1024 + 1)])
-def test_nonreasoning_replay_requires_bounded_opaque_strings(value: object) -> None:
-    body = replay_body()
-    body["input"][2]["encrypted_content"] = value
-    with pytest.raises(ValueError, match="inference policy"):
-        gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True)
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"include": ["output.encrypted_content"]},
-        {"include": ["reasoning.encrypted_content", "output.encrypted_content", "other"]},
-        {"previous_response_id": "resp-remote"},
-        {"tools": [{"type": "file_search", "vector_store_ids": ["remote"]}]},
-        {"model": "wrong-model"},
-        {"reasoning": {"effort": "low"}},
-    ],
-)
-def test_opaque_replay_preserves_remaining_request_restrictions(change: dict) -> None:
-    body = replay_body() | change
-    with pytest.raises(ValueError, match="inference policy"):
-        gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True)
-
-
-def test_opt_in_broker_accepts_native_web_replay_without_rewriting(short_root: Path) -> None:
+def test_standalone_profile_preserves_inference_bytes_and_rejects_hosted_tools(
+    short_root: Path,
+) -> None:
     observed: list[bytes] = []
     headers: list[dict] = []
 
@@ -224,9 +107,10 @@ def test_opt_in_broker_accepts_native_web_replay_without_rewriting(short_root: P
     with broker_scope(
         auth, short_root / "web", limits=LIMITS, test_transport=transport, web_search=True
     ) as broker:
-        assert request(broker.socket_path, body)[0] == 200
-    assert observed == [json.dumps(body).encode()]
-    assert "x-openai-internal-codex-responses-lite" not in headers[0]
+        assert request(broker.socket_path, body)[0] == 400
+        assert request(broker.socket_path, BODY)[0] == 200
+    assert observed == [json.dumps(BODY).encode()]
+    assert headers[0]["x-openai-internal-codex-responses-lite"] == "true"
     with broker_scope(
         auth, short_root / "default", limits=LIMITS, test_transport=transport
     ) as broker:
@@ -236,7 +120,7 @@ def test_opt_in_broker_accepts_native_web_replay_without_rewriting(short_root: P
     assert headers[-1]["x-openai-internal-codex-responses-lite"] == "true"
 
 
-def test_catalog_adaptation_changes_only_selected_lite_flag() -> None:
+def test_native_web_catalog_preserves_complete_source_bytes() -> None:
     original = {
         "models": [
             {
@@ -250,23 +134,20 @@ def test_catalog_adaptation_changes_only_selected_lite_flag() -> None:
     }
     raw = json.dumps(original, indent=2).encode()
     assert effective_catalog(raw) == raw
-    adapted = json.loads(effective_catalog(raw, web_search=True))
-    assert adapted["models"][0]["use_responses_lite"] is False
-    adapted["models"][0]["use_responses_lite"] = True
-    assert adapted == original
+    assert effective_catalog(raw, web_search=True) == raw
 
 
-def test_catalog_adaptation_selects_requested_model_without_changing_legacy() -> None:
+def test_native_web_catalog_checks_selected_model_without_changing_other_entries() -> None:
     original = {
         "models": [
             {"slug": model, "use_responses_lite": True, "tool_mode": "code_mode_only"}
             for model in ("gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna")
         ]
     }
-    adapted = json.loads(
-        effective_catalog(json.dumps(original).encode(), web_search=True, model="gpt-6.1-terra")
-    )
-    assert [item["use_responses_lite"] for item in adapted["models"]] == [True, True, False, True]
+    raw = json.dumps(original, indent=4).encode()
+    assert effective_catalog(raw, web_search=True, model="gpt-6.1-terra") == raw
+    with pytest.raises(SkillEvalError, match="selected model"):
+        effective_catalog(raw, web_search=True, model="missing-model")
 
 
 def test_concurrent_brokers_do_not_share_web_authority(short_root: Path) -> None:
@@ -275,7 +156,16 @@ def test_concurrent_brokers_do_not_share_web_authority(short_root: Path) -> None
 
     def transport(raw, headers, timeout):
         received.append(raw)
+        if "commands" in json.loads(raw):
+            return Stream(b'{"output":"Retained source text."}', "application/json")
         return Stream(EVENT)
+
+    search = {
+        "id": "native-search-session",
+        "model": gateway.MODEL,
+        "commands": {"search_query": [{"q": "official reference"}]},
+        "settings": {"external_web_access": True, "allowed_callers": ["direct"]},
+    }
 
     with (
         broker_scope(auth, short_root / "off", limits=LIMITS, test_transport=transport) as disabled,
@@ -287,12 +177,12 @@ def test_concurrent_brokers_do_not_share_web_authority(short_root: Path) -> None
             web_search=True,
         ) as enabled,
     ):
-        body = search_body()
-        assert request(disabled.socket_path, body)[0] == 400
-        assert request(enabled.socket_path, body)[0] == 200
-        assert request(disabled.socket_path, body)[0] == 400
+        assert request(disabled.socket_path, search, route="/alpha/search")[0] == 404
+        assert request(enabled.socket_path, search, route="/alpha/search")[0] == 200
+        assert request(disabled.socket_path, search, route="/alpha/search")[0] == 404
+        assert request(enabled.socket_path, search_body())[0] == 400
         assert request(disabled.socket_path)[0] == 200
-    assert received == [json.dumps(body).encode(), json.dumps(BODY).encode()]
+    assert received == [json.dumps(search).encode(), json.dumps(BODY).encode()]
 
 
 def test_native_text_and_image_search_declaration_is_accepted() -> None:

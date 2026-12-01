@@ -1,6 +1,7 @@
 """Opt-in research capability wiring; synthetic runtimes are not VM proof."""
 
 import json
+import tarfile
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,19 @@ def test_native_web_search_is_explicit_and_retained(tmp_path: Path, route: dict[
     assert report["status"] == "completed", report.get("error")
     assert tomllib.loads(report["native_config"])["web_search"] == "live"
     assert report["web_search"] is True
-    assert report["effective_catalog_sha256"] != report["catalog_sha256"]
+    assert report["effective_catalog_sha256"] == report["catalog_sha256"]
+    assert report["web_search_profile"] == "native-standalone-web-v1"
+    with tarfile.open(tmp_path / "run/runtime-state/tooling.tar") as archive:
+        relay = archive.extractfile("native/openbench_gateway.py")
+        assert relay is not None and relay.read() == Path(runner.vendor.__file__).read_bytes()
+        notice = archive.extractfile("native/OPENBENCH_LICENSE")
+        assert (
+            notice is not None
+            and notice.read()
+            == Path(runner.vendor.__file__).with_name("OPENBENCH_LICENSE").read_bytes()
+        )
+        settings = archive.extractfile("native/settings.json")
+        assert settings is not None and json.load(settings)["web_search"] is True
     assert json.loads(route["catalog"].read_text())["models"][0]["use_responses_lite"] is True
 
 
@@ -45,6 +58,11 @@ def test_existing_native_route_keeps_search_disabled(tmp_path: Path, route: dict
     report = invoke(tmp_path, route)
     assert tomllib.loads(report["native_config"])["web_search"] == "disabled"
     assert "web_search" not in report
+    with tarfile.open(tmp_path / "run/runtime-state/tooling.tar") as archive:
+        assert "native/openbench_gateway.py" not in archive.getnames()
+        assert "native/OPENBENCH_LICENSE" not in archive.getnames()
+        settings = archive.extractfile("native/settings.json")
+        assert settings is not None and json.load(settings)["web_search"] is False
 
 
 def test_overflow_keeps_native_web_capability(
@@ -56,7 +74,8 @@ def test_overflow_keeps_native_web_capability(
     report = invoke(tmp_path, {**route, "web_search": True})
     assert report["status"] == "partial"
     assert report.get("web_search") is True
-    assert report["catalog_adaptation"] == "native-web-search-responses-v1"
+    assert report["catalog_adaptation"] == "none"
+    assert report["web_search_profile"] == "native-standalone-web-v1"
     verified, _, _ = _run_files(tmp_path / "run", mode="review")
     assert verified["web_search"] is True
 

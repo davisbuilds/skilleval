@@ -30,6 +30,7 @@ from skilleval.budgets import (
 from skilleval.errors import SkillEvalError
 from skilleval.harnesses.codex import CODEX_BASELINE_VERSION
 from skilleval.model_selection import validate_model_effort
+from skilleval.standalone_search import validate_search_body
 from skilleval.web_search import validate_web_search_body
 
 CODEX_VERSION = CODEX_BASELINE_VERSION
@@ -44,7 +45,7 @@ MAX_RECEIPTS = 2 * MAX_REQUESTS + 4
 MAX_REQUEST_OBSERVATIONS = MAX_RECEIPTS - 4
 UPSTREAM_COMMIT = "39fec903f1e73bd3e8e3b15cacefbcce051bd1a6"
 UPSTREAM_SHA256 = "ed02f42cc52a22cfd16d49e3d639a27ce66de0b3bc3a9f41758c646bb26aed48"
-ADAPTED_SHA256 = "ebe8fc6b702c500da17269e2b273adc6abf0d363366bf42982a9c6ca15baffe4"
+ADAPTED_SHA256 = "63663545be4c0b569463123df998ca0484a164720228943e54c1e967989800cb"
 
 
 class UpstreamResponse(Protocol):
@@ -64,6 +65,8 @@ ReceiptSink = Callable[[Receipt], None]
 
 
 class _Handler(Protocol):
+    path: str
+
     def _error(self, status: int, code: str) -> None: ...
 
 
@@ -107,6 +110,8 @@ class _VendorBoundary(Protocol):
         receipt: ReceiptSink,
         validator: Callable[[bytes, object], object] | None,
         responses_lite: bool,
+        search_validator: Callable[[bytes, object], object] | None,
+        search_response_observer: Callable[[str, int], None] | None,
     ) -> _Server: ...
 
     def RelayServer(  # noqa: N802
@@ -116,6 +121,7 @@ class _VendorBoundary(Protocol):
         *,
         max_body_bytes: int,
         timeout_seconds: float,
+        web_search: bool,
     ) -> _Server: ...
 
 
@@ -280,6 +286,8 @@ class _Receipts:
             "effort",
             "input_bytes",
             "response_bytes",
+            "output_bytes",
+            "output_sha256",
             "outcome",
             "upstream_status",
             "status",
@@ -292,6 +300,13 @@ class _Receipts:
             for key, value in incoming.items()
             if key in allowed and (value is None or isinstance(value, (str, int, float, bool)))
         }
+        command_types = incoming.get("command_types")
+        if (
+            isinstance(command_types, list)
+            and all(isinstance(value, str) and len(value) <= 64 for value in command_types)
+            and len(command_types) <= 16
+        ):
+            record["command_types"] = list(command_types)
         usage = incoming.get("usage")
         if isinstance(usage, dict):
             record["usage"] = {
@@ -397,6 +412,7 @@ def broker_scope(
     receipt: ReceiptSink | None = None,
     test_transport: TestTransport | None = None,
     request_observer: Callable[[bytes], None] | None = None,
+    search_response_observer: Callable[[str, int], None] | None = None,
     web_search: bool = False,
     model: str = MODEL,
     effort: str = EFFORT,
@@ -442,10 +458,10 @@ def broker_scope(
             _upstream.AuthCredentials(auth._access_token, auth._account_id),
             transport=test_transport,
             receipt=records.record,
-            validator=(lambda raw, config: validate_body(raw, config, web_search=True))
-            if web_search
-            else None,
-            responses_lite=not web_search,
+            validator=None,
+            responses_lite=True,
+            search_validator=validate_search_body if web_search else None,
+            search_response_observer=search_response_observer if web_search else None,
         )
     except (OSError, ValueError):
         if created:
@@ -466,7 +482,7 @@ def broker_scope(
         if auth.expires_at <= time.time() + limits.timeout_seconds + 5:
             handler._error(503, "authentication_expired")
             return
-        if request_observer is not None:
+        if request_observer is not None and handler.path == "/responses":
             try:
                 # WHY: Body bytes contain guest-supplied task/history, never the host
                 # authorization headers constructed by the forwarding transport.
@@ -502,8 +518,11 @@ def relay_scope(
     *,
     port: int = 0,
     limits: GatewayLimits = DEFAULT_LIMITS,
+    web_search: bool = False,
 ) -> Iterator[GatewayHandle]:
     """Guest-side loopback relay to one explicitly mounted inference socket."""
+    if type(web_search) is not bool:
+        raise SkillEvalError("invalid native web search capability")
     if not socket_path.is_absolute() or ".." in socket_path.parts:
         raise SkillEvalError("relay socket must be absolute")
     if type(port) is not int or not 0 <= port <= 65535:
@@ -515,6 +534,7 @@ def relay_scope(
             socket_path,
             max_body_bytes=limits.max_body_bytes,
             timeout_seconds=limits.timeout_seconds,
+            web_search=web_search,
         )
     except (OSError, ValueError):
         raise SkillEvalError("relay startup failed") from None
@@ -541,6 +561,8 @@ def codex_provider_config(
     if not catalog_path.is_absolute() or ".." in catalog_path.parts:
         raise SkillEvalError("model catalog must use an absolute guest path")
     validate_model_effort(model, effort)
+    standalone_feature = "standalone_web_search = true\n" if web_search else ""
+    standalone_provider = "supports_standalone_web_search = true\n" if web_search else ""
     return f'''model = "{model}"
 model_provider = "local-gateway"
 model_reasoning_effort = "{effort}"
@@ -553,7 +575,7 @@ approval_policy = "never"
 sandbox_mode = "danger-full-access"
 
 [features]
-output_token_replay = {"true" if web_search else "false"}
+{standalone_feature}output_token_replay = false
 concurrent_reasoning_summaries = false
 enable_request_compression = false
 apps = false
@@ -563,9 +585,9 @@ memories = false
 shell_snapshot = false
 
 [model_providers.local-gateway]
-name = "{"OpenAI" if web_search else "Local gateway"}"
+name = "Local gateway"
 base_url = "http://127.0.0.1:{port}"
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
-'''
+{standalone_provider}'''

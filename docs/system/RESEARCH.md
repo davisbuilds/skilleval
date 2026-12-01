@@ -13,27 +13,24 @@ Add `--web-search` to `skilleval native qualify`. For a paired study, set
 applies to both arms and every attempt. The default is disabled, including when
 reading older plans. Changing it requires a new plan.
 
-Search uses Codex's native hosted tool and the existing host-selected ChatGPT
+Search uses Codex's native standalone `web.run` tool and the existing host-selected ChatGPT
 login. No separate search API key is required. The VM still has no external
 network access, host credentials, or host configuration. Local shell commands
 remain inside the existing solver boundary. Hosted search happens at the model
 provider, through the fixed inference gateway.
 
-The default catalog selects Responses Lite, which does not admit
-hosted web search. Opting in derives a guest catalog with `use_responses_lite`
-disabled for the selected model and uses regular Responses at the same fixed
-upstream. The explicitly selected model, reasoning effort and native tool mode are preserved. The
-original catalog remains unchanged; the native receipt records the source and
-effective catalog identities and the adaptation. Existing offline runs retain
-their original catalog and transport defaults. [GATEWAY.md](GATEWAY.md) owns the
-protocol and credential boundaries.
+The complete native catalog remains unchanged, including Responses Lite and code
+mode. The opt-in provider profile enables standalone search through a separate,
+fixed `/alpha/search` route. Native Codex places returned search text into normal
+tool-output history, where collection and later inference requests can retain it.
+Model, reasoning effort and offline defaults are preserved.
+[GATEWAY.md](GATEWAY.md) owns the exact profile, protocol and credential boundaries.
 
-The web profile also preserves the provider's opaque output context across local
-tool calls. It enables native output-token replay and uses the provider display
-name required by the pinned client to retain that context. Source text can be
-available within one provider response yet disappear on the next request if only
-web action metadata survives. Completed search/open actions and null page text
-in app-server records do not establish whether the model retained source content.
+New receipts identify `native-standalone-web-v1`. Historical hosted-search runs
+keep their original source identities and catalog-adaptation records. Completed
+hosted actions and opaque sampled-output replay do not establish that page
+content survived a local call; preserve any reported retrieval failure rather
+than treating those observations as successful content qualification.
 
 This flag currently supports Codex tasks and investigative research judges.
 Claude can assess supplied research evidence with search disabled; a Claude
@@ -83,11 +80,11 @@ the limits of structural validation.
 Raw app-server records, canonical events and native session rollouts retain the
 search actions and citation metadata the client exposes. Research assessment
 packets include bounded web-action observations, with omission/truncation limits.
-These records can establish observed queries, page openings and reported sources;
-they are not an exact transcript of every page passage supplied by hosted search.
-Opaque output replay is provider context, not an authenticated readable page
-capture. Keep its presence and continuity separate from claims about what a
-source says.
+For standalone search, tool-output text and structured result metadata provide a
+retained source-observation surface. Bind those bytes to subsequent inference
+input before claiming continuity. Earlier hosted action records establish
+queries and page openings, without an exact transcript of supplied passages.
+Opaque sampled-output replay alone does not establish result-text retention.
 
 The judge's source excerpts and notes are model-authored investigation artifacts,
 not authenticated page captures. Citation validation establishes retained-file
@@ -121,7 +118,10 @@ tests and `scripts/check` never launch this workflow or read credentials.
 This small authored control qualifies the execution and recording path. It does
 not establish independent grader reliability or represent a skill ON/OFF study.
 Choose the real research question and its task-specific criteria separately.
-Earlier controls that disabled output-token replay established action completion
-and local execution without establishing source-content continuity after a local
-call. Retain that limitation with their original evidence; changed replay
-profiles require fresh applicable continuity evidence.
+Earlier hosted controls established action completion and local execution; even
+matching opaque output hashes did not establish source-content continuity. The
+standalone profile requires fresh applicable evidence that result text reaches
+native tool output, remains in inference input after a separate local call, and
+matches a short verbatim excerpt delivered in the report. This checks retained
+content use, not factual truth or comprehension. Keep those observations separate from
+general research quality or skill benefit.

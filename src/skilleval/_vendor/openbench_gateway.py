@@ -11,6 +11,7 @@ import argparse
 import base64
 import binascii
 from dataclasses import asdict, dataclass, field
+import hashlib
 import http.client
 import http.server
 import ipaddress
@@ -30,7 +31,11 @@ import time
 from typing import Callable
 
 _UPSTREAM_HOST = "chatgpt.com"
-_UPSTREAM_PATH = "/backend-api/codex/responses"
+_UPSTREAM_ROUTES = {
+    "/responses": "/backend-api/codex/responses",
+    "/alpha/search": "/backend-api/codex/alpha/search",
+}
+_MAX_SEARCH_RESPONSE_BYTES = 16 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 _NAME = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
@@ -637,14 +642,18 @@ class _PendingConnection:
         self.connection.cancel()
 
 
-def _production_transport(body: bytes, headers: dict, timeout: float, *, register=None):
+def _production_transport(
+    body: bytes, headers: dict, timeout: float, *, register=None, route="/responses"
+):
+    if route not in _UPSTREAM_ROUTES:
+        raise ValueError("unsupported upstream route")
     conn = _CancellableHTTPSConnection(
         _UPSTREAM_HOST, timeout=timeout, context=ssl.create_default_context()
     )
     try:
         if register is not None:
             register(_PendingConnection(conn))
-        conn.request("POST", _UPSTREAM_PATH, body=body, headers=headers)
+        conn.request("POST", _UPSTREAM_ROUTES[route], body=body, headers=headers)
         return UpstreamStream(conn, conn.getresponse())
     except BaseException:
         conn.close()
@@ -806,7 +815,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.close_connection = True
-        if self.path != "/responses":
+        if self.path not in self.server.routes:
             self._error(404, "unsupported_route")
             return
         names = [key.lower() for key in self.headers.keys()]
@@ -981,6 +990,55 @@ def _stream(handler, server, upstream):
         return "stream_interrupted", sent, usage
 
 
+def _search_response(handler, server, upstream, observer=None):
+    payload = bytearray()
+    content_type = upstream.headers.get("Content-Type", "")
+    if (upstream.status != 200 or
+            content_type.split(";", 1)[0].strip().lower() != "application/json"):
+        handler._error(502, "upstream_rejected")
+        return "upstream_rejected", 0, None
+    try:
+        while not server._revoked.is_set():
+            chunk = upstream.read(min(16384, _MAX_SEARCH_RESPONSE_BYTES + 1 - len(payload)))
+            if not chunk:
+                break
+            payload.extend(chunk)
+            if len(payload) > _MAX_SEARCH_RESPONSE_BYTES:
+                handler._error(502, "response_limit")
+                return "response_limit", len(payload), None
+        if server._revoked.is_set():
+            return "revoked", len(payload), None
+        value = _json(payload.decode("utf-8"))
+        if not isinstance(value, dict) or not isinstance(value.get("output"), str):
+            raise ValueError("invalid search response")
+        output = value["output"]
+        output.encode("utf-8")
+    except (ValueError, UnicodeError, RecursionError):
+        handler._error(502, "upstream_rejected")
+        return "upstream_rejected", len(payload), None
+    if output and observer is not None:
+        try:
+            observer(output)
+        except Exception:
+            handler._error(502, "search_observation_failed")
+            server._receipt_failed = True
+            server._revoked.set()
+            threading.Thread(target=server.stop, daemon=True).start()
+            return "observer_failed", len(payload), output
+    if server._revoked.is_set():
+        return "revoked", len(payload), output
+    handler._stream_started = True
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(payload)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+    handler.wfile.write(payload)
+    handler.wfile.flush()
+    return "completed", len(payload), output
+
+
 class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
     def __init__(
         self,
@@ -992,6 +1050,8 @@ class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
         receipt: Callable | None = None,
         validator: Callable | None = None,
         responses_lite: bool = True,
+        search_validator: Callable[[bytes, GatewayConfig], dict] | None = None,
+        search_response_observer: Callable[[str, int], None] | None = None,
     ):
         self.socket_path = Path(socket_path)
         if not self.socket_path.is_absolute():
@@ -1002,6 +1062,11 @@ class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
         self.receipt = receipt or _emit
         self._validator = validator or validate_body
         self._responses_lite = responses_lite
+        self._search_validator = search_validator
+        self._search_response_observer = search_response_observer
+        self.routes = {"/responses"}
+        if search_validator is not None:
+            self.routes.add("/alpha/search")
         self.max_body_bytes, self.timeout_seconds = (
             config.max_body_bytes,
             config.timeout_seconds,
@@ -1018,10 +1083,14 @@ class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
             raise
 
     def forward(self, handler, raw):
+        search = handler.path == "/alpha/search"
+        validator = self._search_validator if search else self._validator
         try:
-            self._validator(raw, self.config)
+            if validator is None:
+                raise ValueError("unsupported search route")
+            validated = validator(raw, self.config)
         except ValueError:
-            handler._error(400, "inference_policy")
+            handler._error(400, "search_policy" if search else "inference_policy")
             return
         with self._lock:
             if self._revoked.is_set():
@@ -1075,16 +1144,17 @@ class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
         timer.daemon = True
         timer.start()
         outcome, sent, usage = "upstream_unavailable", 0, {}
+        search_output = None
         try:
             headers = {
                 "Authorization": "Bearer " + self._auth.access_token,
                 "ChatGPT-Account-Id": self._auth.account_id,
                 "Content-Type": "application/json",
-                "Accept": "text/event-stream",
+                "Accept": "application/json" if search else "text/event-stream",
                 "Content-Length": str(len(raw)),
                 "Connection": "close",
             }
-            if self._responses_lite:
+            if self._responses_lite and not search:
                 headers["x-openai-internal-codex-responses-lite"] = "true"
             if self._production:
 
@@ -1102,7 +1172,7 @@ class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
                         raise OSError("request cancelled")
 
                 upstream = self.transport(
-                    raw, headers, self.timeout_seconds, register=register
+                    raw, headers, self.timeout_seconds, register=register, route=handler.path
                 )
             else:
                 upstream = self.transport(raw, headers, self.timeout_seconds)
@@ -1110,6 +1180,12 @@ class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
                 self._upstreams.add(upstream)
             if timed_out.is_set() or self._revoked.is_set() or disconnected.is_set():
                 outcome = "timeout" if timed_out.is_set() else "revoked"
+            elif search:
+                observer = (
+                    (lambda output: self._search_response_observer(output, request_id))
+                    if self._search_response_observer is not None else None
+                )
+                outcome, sent, search_output = _search_response(handler, self, upstream, observer)
             else:
                 outcome, sent, usage = _stream(handler, self, upstream)
         except TimeoutError:
@@ -1138,31 +1214,40 @@ class BrokerServer(_BoundedServer, socketserver.UnixStreamServer):
                 outcome = "timeout"
             elif self._revoked.is_set():
                 outcome = "revoked"
-            elif disconnected.is_set() and outcome != "complete":
+            elif disconnected.is_set() and outcome not in {"complete", "completed"}:
                 outcome = "client_disconnected"
-            self.record(
-                {
-                    "event": "request",
-                    "request_id": request_id,
-                    "started_at_unix_seconds": started_at_unix_seconds,
-                    "elapsed_seconds": time.monotonic() - started_at_monotonic,
-                    "timeout_seconds": self.timeout_seconds,
-                    "model": self.config.model,
-                    "effort": self.config.effort,
-                    "input_bytes": len(raw),
-                    "response_bytes": sent,
-                    "outcome": outcome,
-                    "upstream_status": getattr(upstream, "status", None),
-                    "usage": usage,
-                    "upstream_peer": (
-                        getattr(upstream, "peer", None)
-                        if upstream is not None
-                        else getattr(
-                            getattr(pending, "connection", None), "observed_peer", None
-                        )
+            record = {
+                "event": "search_request" if search else "request",
+                "request_id": request_id,
+                "started_at_unix_seconds": started_at_unix_seconds,
+                "elapsed_seconds": time.monotonic() - started_at_monotonic,
+                "timeout_seconds": self.timeout_seconds,
+                "model": self.config.model,
+                "effort": self.config.effort,
+                "input_bytes": len(raw),
+                "response_bytes": sent,
+                "outcome": outcome,
+                "upstream_status": getattr(upstream, "status", None),
+                "usage": usage,
+                "upstream_peer": (
+                    getattr(upstream, "peer", None)
+                    if upstream is not None
+                    else getattr(
+                        getattr(pending, "connection", None), "observed_peer", None
+                    )
+                ),
+            }
+            if search:
+                record.pop("usage")
+                record.update({
+                    "command_types": sorted(key for key in validated["commands"] if key != "response_length"),
+                    "output_sha256": (
+                        hashlib.sha256(search_output.encode("utf-8")).hexdigest()
+                        if search_output is not None else None
                     ),
-                }
-            )
+                    "output_bytes": len(search_output.encode("utf-8")) if search_output is not None else 0,
+                })
+            self.record(record)
 
     def server_close(self):
         super().server_close()
@@ -1192,6 +1277,7 @@ class RelayServer(_BoundedServer, http.server.HTTPServer):
         *,
         max_body_bytes=4 * 1024 * 1024,
         timeout_seconds=300,
+        web_search: bool = False,
     ):
         if address[0] != "127.0.0.1":
             raise ValueError("relay must bind IPv4 loopback")
@@ -1201,6 +1287,7 @@ class RelayServer(_BoundedServer, http.server.HTTPServer):
         # Reuse the same bounded limit validation as broker CLI.
         GatewayConfig("relay", "low", 1, max_body_bytes, timeout_seconds)
         self.max_body_bytes, self.timeout_seconds = max_body_bytes, timeout_seconds
+        self.routes = {"/responses", "/alpha/search"} if web_search else {"/responses"}
         self._init_limits()
         super().__init__(address, _Handler)
 
@@ -1224,7 +1311,7 @@ class RelayServer(_BoundedServer, http.server.HTTPServer):
         try:
             conn.request(
                 "POST",
-                "/responses",
+                handler.path,
                 raw,
                 {"Content-Type": "application/json", "Connection": "close"},
             )
@@ -1238,6 +1325,8 @@ class RelayServer(_BoundedServer, http.server.HTTPServer):
                     else 502,
                     "broker_rejected",
                 )
+            elif handler.path == "/alpha/search":
+                _search_response(handler, self, upstream)
             else:
                 _stream(handler, self, upstream)
         except (OSError, ValueError, http.client.HTTPException):
@@ -1263,6 +1352,7 @@ def main(argv=None):
     relay.add_argument("--port", type=int, default=8765)
     relay.add_argument("--max-body-bytes", type=int, default=4 * 1024 * 1024)
     relay.add_argument("--timeout-seconds", type=float, default=300)
+    relay.add_argument("--web-search", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.role == "broker":
@@ -1277,6 +1367,7 @@ def main(argv=None):
                 args.socket,
                 max_body_bytes=args.max_body_bytes,
                 timeout_seconds=args.timeout_seconds,
+                web_search=args.web_search,
             )
     except (ValueError, OSError):
         _emit({"event": "startup_failed", "role": args.role})

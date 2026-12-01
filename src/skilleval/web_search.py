@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 from typing import Any, cast
 
 from skilleval._vendor import openbench_gateway as _vendor
@@ -94,65 +93,6 @@ def _annotations(value: object, text: object) -> None:
             raise ValueError("invalid native citation offsets")
 
 
-def _native_replay(item: dict[str, Any]) -> None:
-    kind = item.get("type", "message")
-    supported = {
-        "message",
-        "reasoning",
-        "function_call",
-        "function_call_output",
-        "custom_tool_call",
-        "custom_tool_call_output",
-        "web_search_call",
-    }
-    if "internal_chat_message_metadata_passthrough" in item:
-        if kind not in supported:
-            raise ValueError("unsupported native metadata item")
-        metadata = _keys(
-            item["internal_chat_message_metadata_passthrough"],
-            {"turn_id", "create_time", "content_item_kinds"},
-            set(),
-        )
-        if "turn_id" in metadata:
-            _text(metadata["turn_id"], maximum=256)
-        if "create_time" in metadata:
-            created = metadata["create_time"]
-            if (
-                type(created) not in {int, float}
-                or not 0 <= created <= 1_000_000_000_000
-                or not math.isfinite(created)
-            ):
-                raise ValueError("invalid native creation time")
-        if "content_item_kinds" in metadata:
-            kinds = metadata["content_item_kinds"]
-            content = item.get("content")
-            if (
-                kind != "message"
-                or not isinstance(kinds, list)
-                or len(kinds) > 1024
-                or not isinstance(content, list)
-                or len(kinds) != len(content)
-            ):
-                raise ValueError("invalid native content classifications")
-            for value in kinds:
-                _text(value, maximum=256)
-        del item["internal_chat_message_metadata_passthrough"]
-    if "encrypted_content" in item and kind != "reasoning":
-        if kind not in {"message", "function_call", "custom_tool_call", "web_search_call"} or (
-            kind == "message" and item.get("role") != "assistant"
-        ):
-            raise ValueError("unsupported native encrypted item")
-        _text(item["encrypted_content"], maximum=8 * 1024 * 1024)
-        del item["encrypted_content"]
-    if "encrypted_function_args" in item:
-        values = item["encrypted_function_args"]
-        if kind != "function_call" or not isinstance(values, list) or len(values) > 128:
-            raise ValueError("invalid native encrypted arguments")
-        for value in values:
-            _text(value, maximum=8 * 1024 * 1024)
-        del item["encrypted_function_args"]
-
-
 def validate_web_search_body(raw: bytes, config: object) -> dict[str, Any]:
     """Admit only the native hosted web additions, retaining all base policy checks.
 
@@ -164,8 +104,6 @@ def validate_web_search_body(raw: bytes, config: object) -> dict[str, Any]:
     try:
         body = cast(dict[str, Any], _vendor._json(raw))
         shadow = json.loads(json.dumps(body))
-        if shadow.get("include") == ["reasoning.encrypted_content", "output.encrypted_content"]:
-            shadow["include"] = ["reasoning.encrypted_content"]
         tools = shadow.get("tools", [])
         if not isinstance(tools, list) or len(tools) > 128:
             raise ValueError("invalid tools")
@@ -184,7 +122,6 @@ def validate_web_search_body(raw: bytes, config: object) -> dict[str, Any]:
         for item in items:
             if not isinstance(item, dict):
                 raise ValueError("invalid input item")
-            _native_replay(item)
             if item.get("type") == "web_search_call":
                 _web_history(item)
                 continue
@@ -208,7 +145,7 @@ def validate_web_search_body(raw: bytes, config: object) -> dict[str, Any]:
 
 
 def effective_catalog(raw: bytes, *, web_search: bool = False, model: str = MODEL) -> bytes:
-    """Derive an opt-in native profile without changing its source catalog."""
+    """Check the opt-in native profile while preserving its complete catalog bytes."""
     if type(web_search) is not bool:
         raise SkillEvalError("invalid native web search capability")
     if not web_search:
@@ -217,9 +154,8 @@ def effective_catalog(raw: bytes, *, web_search: bool = False, model: str = MODE
         if len(raw) > 16 * 1024 * 1024:
             raise ValueError
         catalog = _vendor._json(raw)
-        entry = selected_entry(catalog, model)
-        entry["use_responses_lite"] = False
-        return (json.dumps(catalog, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+        selected_entry(catalog, model)
+        return raw
     except (ValueError, TypeError, UnicodeError, RecursionError, SkillEvalError):
         selected = "expected Sol" if model == MODEL else "selected model"
         raise SkillEvalError(f"native web search requires the {selected} catalog entry") from None

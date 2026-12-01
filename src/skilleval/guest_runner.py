@@ -41,6 +41,14 @@ raise SystemExit(gateway['main'](sys.argv[1:]))
 """
 # WHY: The inherited cwd is the untrusted task. Exclude it from privileged imports.
 RELAY_PREFIX = ("python3", "-I", "-c", RELAY_PROGRAM)
+NATIVE_RELAY_PATH = "/var/tmp/native/openbench_gateway.py"
+
+
+def relay_prefix(*, web_search: bool = False) -> tuple[str, ...]:
+    if not web_search:
+        return RELAY_PREFIX
+    program = RELAY_PROGRAM.replace("/opt/skilleval/openbench_gateway.py", NATIVE_RELAY_PATH)
+    return ("python3", "-I", "-c", program)
 
 
 def _execute_native(
@@ -205,12 +213,14 @@ def run(root: Path, work: Path) -> int:
             ["codex", "--version"], capture_output=True, env=environment, timeout=15, check=False
         )
         result["codex_version"] = version.stdout.decode("utf-8", errors="replace").strip()
+        web_search = settings.get("web_search", False)
+        relay_path = NATIVE_RELAY_PATH if web_search else "/opt/skilleval/openbench_gateway.py"
         result["toolchain_sha256"] = {
             name: hashlib.sha256(Path(name).read_bytes()).hexdigest()
             for name in (
                 "/usr/local/bin/codex",
                 "/usr/local/bin/codex-code-mode-host",
-                "/opt/skilleval/openbench_gateway.py",
+                relay_path,
             )
         }
         with (
@@ -219,7 +229,7 @@ def run(root: Path, work: Path) -> int:
         ):
             relay = subprocess.Popen(
                 [
-                    *RELAY_PREFIX,
+                    *relay_prefix(web_search=web_search),
                     "relay",
                     "--socket",
                     "/run/inference.sock",
@@ -229,6 +239,7 @@ def run(root: Path, work: Path) -> int:
                     str(settings["max_body_bytes"]),
                     "--timeout-seconds",
                     str(settings["request_timeout_seconds"]),
+                    *(["--web-search"] if web_search else []),
                 ],
                 stdout=stdout,
                 stderr=stderr,

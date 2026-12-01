@@ -592,7 +592,13 @@ def _summary_fields(report: dict[str, Any]) -> dict[str, Any]:
         "harness_identity": report.get("codex_identity"),
         **{
             key: report[key]
-            for key in ("usage_accounting", "timings", "request_budget", "web_search")
+            for key in (
+                "usage_accounting",
+                "timings",
+                "request_budget",
+                "web_search",
+                "search_request_count",
+            )
             if key in report
         },
     }
