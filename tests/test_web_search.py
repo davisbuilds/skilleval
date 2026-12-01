@@ -76,6 +76,140 @@ def test_native_web_config_requires_opt_in() -> None:
     )
 
 
+def test_web_profile_preserves_hosted_context_across_local_tool_calls() -> None:
+    offline = tomllib.loads(codex_provider_config(8123, Path("/run/models.json")))
+    online = tomllib.loads(codex_provider_config(8123, Path("/run/models.json"), web_search=True))
+    assert offline["model_providers"]["local-gateway"]["name"] == "Local gateway"
+    assert offline["features"]["output_token_replay"] is False
+    assert online["model_providers"]["local-gateway"]["name"] == "OpenAI"
+    assert online["features"]["output_token_replay"] is True
+    assert online["model_providers"]["local-gateway"]["base_url"] == "http://127.0.0.1:8123"
+    assert online["model_providers"]["local-gateway"]["requires_openai_auth"] is False
+
+
+def replay_body() -> dict:
+    body = json.loads(json.dumps(search_body()))
+    body["include"] = ["reasoning.encrypted_content", "output.encrypted_content"]
+    body["input"][0]["internal_chat_message_metadata_passthrough"] = {
+        "turn_id": "native-turn",
+        "create_time": 1796166625.5429814,
+        "content_item_kinds": ["user_message"],
+    }
+    body["input"][1]["encrypted_content"] = "opaque-hosted-source-context"
+    body["input"][1]["internal_chat_message_metadata_passthrough"] = {"turn_id": "native-turn"}
+    body["input"][2]["encrypted_content"] = "opaque-assistant-context"
+    body["tools"].append({"type": "custom", "name": "exec"})
+    body["input"].extend(
+        [
+            {
+                "type": "custom_tool_call",
+                "call_id": "local-call",
+                "name": "exec",
+                "input": 'text("local replay marker")',
+                "encrypted_content": "opaque-local-call-context",
+                "internal_chat_message_metadata_passthrough": {"turn_id": "native-turn"},
+            },
+            {
+                "type": "custom_tool_call_output",
+                "call_id": "local-call",
+                "output": "local replay marker",
+                "internal_chat_message_metadata_passthrough": {
+                    "turn_id": "native-turn",
+                    "create_time": 1796166633.4660208,
+                },
+            },
+        ]
+    )
+    return body
+
+
+def test_web_replay_preserves_opaque_context_and_native_metadata(short_root: Path) -> None:
+    body = replay_body()
+    raw = json.dumps(body).encode()
+    observed: list[bytes] = []
+
+    def transport(raw, headers, timeout):
+        observed.append(raw)
+        return Stream(EVENT)
+
+    assert gateway.validate_body(raw, CONFIG, web_search=True) == body
+    with pytest.raises(ValueError):
+        gateway.validate_body(raw, CONFIG)
+    auth = gateway.load_chatgpt_auth(write_auth(short_root, time.time() + 600))
+    with broker_scope(
+        auth, short_root / "replay", limits=LIMITS, test_transport=transport, web_search=True
+    ) as broker:
+        assert request(broker.socket_path, body)[0] == 200
+    assert observed == [raw]
+
+
+def test_native_function_replay_retains_encrypted_arguments() -> None:
+    body = replay_body()
+    body["tools"].append(
+        {"type": "function", "name": "read", "parameters": {"type": "object", "properties": {}}}
+    )
+    body["input"].append(
+        {
+            "type": "function_call",
+            "name": "read",
+            "call_id": "read-call",
+            "arguments": "{}",
+            "encrypted_content": "opaque-call-context",
+            "encrypted_function_args": ["opaque-native-arguments"],
+            "internal_chat_message_metadata_passthrough": {"turn_id": "native-turn"},
+        }
+    )
+    assert gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True) == body
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        None,
+        {"unknown": "value"},
+        {"turn_id": []},
+        {"turn_id": "x" * 257},
+        {"create_time": True},
+        {"create_time": -1},
+        {"create_time": 10**400},
+        {"content_item_kinds": ["first", "extra"]},
+        {"content_item_kinds": [False]},
+        {"content_item_metadata": []},
+        {"executed_tool_calls": []},
+    ],
+)
+def test_native_metadata_remains_typed_and_bounded(metadata: object) -> None:
+    body = replay_body()
+    body["input"][0]["internal_chat_message_metadata_passthrough"] = metadata
+    with pytest.raises(ValueError, match="inference policy"):
+        gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True)
+
+
+@pytest.mark.parametrize("value", [None, {}, [], "", "x" * (8 * 1024 * 1024 + 1)])
+def test_nonreasoning_replay_requires_bounded_opaque_strings(value: object) -> None:
+    body = replay_body()
+    body["input"][2]["encrypted_content"] = value
+    with pytest.raises(ValueError, match="inference policy"):
+        gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"include": ["output.encrypted_content"]},
+        {"include": ["reasoning.encrypted_content", "output.encrypted_content", "other"]},
+        {"previous_response_id": "resp-remote"},
+        {"tools": [{"type": "file_search", "vector_store_ids": ["remote"]}]},
+        {"model": "wrong-model"},
+        {"reasoning": {"effort": "low"}},
+    ],
+)
+def test_opaque_replay_preserves_remaining_request_restrictions(change: dict) -> None:
+    body = replay_body() | change
+    with pytest.raises(ValueError, match="inference policy"):
+        gateway.validate_body(json.dumps(body).encode(), CONFIG, web_search=True)
+
+
 def test_opt_in_broker_accepts_native_web_replay_without_rewriting(short_root: Path) -> None:
     observed: list[bytes] = []
     headers: list[dict] = []
@@ -285,7 +419,7 @@ def test_web_flag_preserves_other_capability_refusals(change: dict) -> None:
         {
             "type": "web_search_call",
             "action": {"type": "search", "query": "q"},
-            "internal_chat_message_metadata_passthrough": {},
+            "internal_chat_message_metadata_passthrough": {"unknown": True},
         },
     ],
 )

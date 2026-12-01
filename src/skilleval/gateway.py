@@ -553,7 +553,7 @@ approval_policy = "never"
 sandbox_mode = "danger-full-access"
 
 [features]
-output_token_replay = false
+output_token_replay = {"true" if web_search else "false"}
 concurrent_reasoning_summaries = false
 enable_request_compression = false
 apps = false
@@ -563,7 +563,7 @@ memories = false
 shell_snapshot = false
 
 [model_providers.local-gateway]
-name = "Local gateway"
+name = "{"OpenAI" if web_search else "Local gateway"}"
 base_url = "http://127.0.0.1:{port}"
 wire_api = "responses"
 requires_openai_auth = false

@@ -47,6 +47,7 @@ SOURCES = (
     "src/skilleval/gateway.py",
     "src/skilleval/model_selection.py",
     "src/skilleval/web_search.py",
+    "src/skilleval/web_replay.py",
     "src/skilleval/budgets.py",
     "src/skilleval/harnesses/codex.py",
     "src/skilleval/harnesses/claude.py",

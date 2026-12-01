@@ -1029,6 +1029,10 @@ def run_native(
                 in {"auto", "concise", "detailed", "none", "omitted"}
                 else "invalid"
             )
+            if web_search:
+                from skilleval.web_replay import request_observation
+
+                record["web_replay"] = request_observation(body)
             record["context"] = context_guard.request_context(raw)
             context_guard.check_request_context(
                 record["context"],

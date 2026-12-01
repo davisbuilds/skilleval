@@ -28,6 +28,13 @@ effective catalog identities and the adaptation. Existing offline runs retain
 their original catalog and transport defaults. [GATEWAY.md](GATEWAY.md) owns the
 protocol and credential boundaries.
 
+The web profile also preserves the provider's opaque output context across local
+tool calls. It enables native output-token replay and uses the provider display
+name required by the pinned client to retain that context. Source text can be
+available within one provider response yet disappear on the next request if only
+web action metadata survives. Completed search/open actions and null page text
+in app-server records do not establish whether the model retained source content.
+
 This flag currently supports Codex tasks and investigative research judges.
 Claude can assess supplied research evidence with search disabled; a Claude
 native-search route needs its own capability qualification.
@@ -78,6 +85,9 @@ search actions and citation metadata the client exposes. Research assessment
 packets include bounded web-action observations, with omission/truncation limits.
 These records can establish observed queries, page openings and reported sources;
 they are not an exact transcript of every page passage supplied by hosted search.
+Opaque output replay is provider context, not an authenticated readable page
+capture. Keep its presence and continuity separate from claims about what a
+source says.
 
 The judge's source excerpts and notes are model-authored investigation artifacts,
 not authenticated page captures. Citation validation establishes retained-file
@@ -111,3 +121,7 @@ tests and `scripts/check` never launch this workflow or read credentials.
 This small authored control qualifies the execution and recording path. It does
 not establish independent grader reliability or represent a skill ON/OFF study.
 Choose the real research question and its task-specific criteria separately.
+Earlier controls that disabled output-token replay established action completion
+and local execution without establishing source-content continuity after a local
+call. Retain that limitation with their original evidence; changed replay
+profiles require fresh applicable continuity evidence.

@@ -148,15 +148,15 @@ the separately qualified VM. Write the profile and pinned native catalog as
 read-only tooling in a fresh guest `CODEX_HOME`; supply no host auth cache,
 provider key, plugins, MCP settings, or ambient host configuration.
 
-The provider key is `local-gateway` and its display name is `Local gateway`, so
-the generated solver-readable profile does not announce evaluation. This naming
-change does not hide the controller or establish [solver visibility isolation](TASK-PRESENTATION.md).
+The provider key is `local-gateway`. With search disabled, its display name is
+`Local gateway` and output-token replay stays disabled. This profile does not
+announce evaluation or establish [solver visibility isolation](TASK-PRESENTATION.md).
 In pinned Codex,
 [`is_openai()` and request construction](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/core/src/client.rs#L1048)
 use the exact display name `OpenAI` to retain private message metadata and
 encrypted non-reasoning replay fields. The custom display name suppresses those
-fields, keeping requests inside the strict broker allowlist. Reasoning replay
-remains native. This configuration difference is part of the qualification;
+fields, keeping offline requests inside the strict broker allowlist. Reasoning
+replay remains native. Hosted search needs the separate replay profile below;
 captured requests must verify its effective behavior.
 
 The controller must check the actual guest binary version and catalog digest.
@@ -179,12 +179,39 @@ matching `broker_scope(..., web_search=True)` uses regular Responses at the same
 fixed ChatGPT endpoint. Responses Lite rejects hosted web search. This is one
 explicit capability/transport profile, used equally in both study arms.
 
+The web profile uses the exact provider display name `OpenAI` and enables
+`output_token_replay`. Both are needed by the pinned client's
+[request construction](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/core/src/client.rs#L1048)
+to request `output.encrypted_content` and preserve non-reasoning opaque context
+when replaying history after a local tool call. The provider key, loopback relay,
+fixed upstream, host-owned credentials and guest authentication policy stay the
+same. An action record alone does not retain the source content the provider
+made available inside its original response.
+
 The opt-in validator permits native web-search declarations and their typed
-history/citation replay in addition to ordinary local tools. Other hosted tools,
+history/citation replay in addition to ordinary local tools. Its validation-only
+projection checks the exact ordered include list containing
+`reasoning.encrypted_content` and `output.encrypted_content`, then delegates the
+remaining request policy to the original validator. It admits bounded opaque
+strings on assistant messages, function/custom calls and web history, plus the
+pinned function-call encrypted-argument array. Native passthrough metadata is
+limited to typed `turn_id`, `create_time` and message-aligned `content_item_kinds`.
+These fields follow the pinned
+[response-item DTO](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/protocol/src/models.rs#L993).
+Regular Responses removes per-content attribution; unrecognized metadata and
+other item types remain refused. The actual request bytes, including opaque
+context, are forwarded unchanged. Other hosted tools,
 remote schemas, arbitrary upstreams and host credentials remain unavailable.
 Default brokers continue rejecting hosted search. The flag does not enable guest
 networking. [RESEARCH.md](RESEARCH.md) owns selection, retained search observations,
 judge permissions and the limits of opaque hosted page content.
+
+Earlier controls using the custom display name and disabled output-token replay
+established hosted actions and local execution, not source-content continuity
+across their boundary. Preserve those receipts with that limit. A content
+continuity control must inspect a source before a local call, then recover a
+source-specific fact after it, with retained opaque replay observations; semantic
+quality and independent judge audit remain separate.
 
 ## Request and receipt contract
 

@@ -26,6 +26,7 @@ from skilleval.identity import file_digest, snapshot_identity
 from skilleval.lifecycle import recover
 from skilleval.runner import run_native
 from skilleval.study import _clean_native
+from skilleval.web_replay import inspect_run
 
 REPO = Path(__file__).resolve().parents[1]
 MARKER = "RESEARCH_LOCAL_REPLAY_OK"
@@ -252,6 +253,11 @@ def main() -> int:
         summary["solver_actions"] = observed
         for name in ("search_completed", "open_completed", "hosted_then_local_replay"):
             check("solver-" + name, observed[name])
+        summary["solver_web_replay"] = inspect_run(root / "solver")
+        check(
+            "solver-opaque-web-context-preserved",
+            summary["solver_web_replay"]["opaque_context_preserved"],
+        )
         collected = repair.collect_repair(
             Path(task["path"]), task["sha256"], root / "solver", root / "candidate"
         )
