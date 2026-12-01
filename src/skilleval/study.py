@@ -73,6 +73,9 @@ class StudySpec(Record):
     image: str = Field(min_length=1)
     image_sha256: Digest
     catalog: str = Field(min_length=1)
+    model: str = Field(default=MODEL, min_length=1)
+    effort: str = Field(default=EFFORT, min_length=1)
+    catalog_sha256: Digest | None = None
     repetitions: int = Field(default=1, ge=1, le=100)
     order_seed: int = Field(ge=0)
     web_search: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -99,7 +102,7 @@ class StudySpec(Record):
             raise ValueError("mapped acceptance requires every task to be a packaged mapped repair")
         if not mapped and any(task.acceptance_map is not None for task in self.tasks):
             raise ValueError("acceptance maps require the mapped acceptance policy")
-        if self.price_schedule is not None and self.price_schedule.model != MODEL:
+        if self.price_schedule is not None and self.price_schedule.model != self.model:
             raise ValueError("price schedule must cover the study model")
         if len({task.task_id for task in self.tasks}) != len(self.tasks):
             raise ValueError("task IDs must be unique")
@@ -107,6 +110,12 @@ class StudySpec(Record):
             raise ValueError("duplicate task inputs belong in repetitions, not independent tasks")
         if (self.admission is None) != (self.admission_sha256 is None):
             raise ValueError("admission requires its independently retained digest")
+        if self.admission is not None and (
+            self.model != MODEL
+            or self.effort != EFFORT
+            or self.catalog_sha256 not in {None, runner.CATALOG_SHA256}
+        ):
+            raise ValueError("admission does not cover a custom study model selection")
         if len(self.tasks) * self.repetitions * 2 * self.max_attempts_per_cell > 1000:
             raise ValueError("development study exceeds 1000 reserved attempts")
         return self
@@ -243,14 +252,23 @@ def _check_inputs(
                     _outside_inputs(spec, Path(reference.path))
                 _outside_inputs(spec, Path(task.acceptance_map))
     _verified_skill(Path(spec.skill_bundle), spec.skill_sha256)
-    if file_digest(Path(spec.catalog)) != runner.CATALOG_SHA256:
+    if file_digest(Path(spec.catalog)) != (spec.catalog_sha256 or runner.CATALOG_SHA256):
         raise SkillEvalError("study model catalog differs from pinned native route")
+    if (spec.model, spec.effort, spec.catalog_sha256 or runner.CATALOG_SHA256) != (
+        MODEL,
+        EFFORT,
+        runner.CATALOG_SHA256,
+    ):
+        from skilleval.model_selection import validate_selection
+
+        validate_selection(Path(spec.catalog), spec.model, spec.effort)
     return _image_archive(Path(spec.image), spec.image_sha256)
 
 
 def prepare_study(spec: StudySpec, destination: Path) -> dict[str, Any]:
     """Freeze inputs, explicit budgets and expanded order without launching work."""
     data = spec.model_dump(mode="json")
+    data["catalog_sha256"] = spec.catalog_sha256 or runner.CATALOG_SHA256
     for key in ("skill_bundle", "runtime", "image", "catalog", "admission"):
         if data[key] is not None:
             data[key] = os.path.abspath(data[key])
@@ -268,12 +286,13 @@ def prepare_study(spec: StudySpec, destination: Path) -> dict[str, Any]:
     skill_manifest, _ = _verified_skill(Path(spec.skill_bundle), spec.skill_sha256)
     skill_name = skill_manifest["meta"]["skill_name"]
     value: dict[str, Any] = {
-        "schema_version": 4,
+        "schema_version": 5,
         "kind": "skilleval-study-plan",
         "spec": spec.model_dump(mode="json"),
         "acceptance_policy": spec.acceptance_policy,
-        "model": MODEL,
-        "effort": EFFORT,
+        "model": spec.model,
+        "effort": spec.effort,
+        "catalog_sha256": spec.catalog_sha256,
         "identity": identity,
         "image": image,
         "assignments": _matrix(spec),
@@ -289,6 +308,9 @@ def prepare_study(spec: StudySpec, destination: Path) -> dict[str, Any]:
         "plan": str(destination),
         "sha256": digest,
         "scope": spec.scope,
+        "model": spec.model,
+        "effort": spec.effort,
+        "catalog_sha256": spec.catalog_sha256,
         "cells": cells,
         "reserved_attempts": cells * spec.max_attempts_per_cell,
         "maximum_provider_requests": cells
@@ -319,9 +341,20 @@ def _plan(path: Path, expected: str) -> tuple[dict[str, Any], StudySpec]:
         2,
         3,
         4,
+        5,
     }:
         raise SkillEvalError("unsupported study plan")
     data = dict(value["spec"])
+    if value["schema_version"] < 5:
+        if (
+            any(key in data for key in ("model", "effort", "catalog_sha256"))
+            or "catalog_sha256" in value
+        ):
+            raise SkillEvalError("legacy study plans cannot change the native model contract")
+    elif any(key not in data or key not in value for key in ("model", "effort", "catalog_sha256")):
+        raise SkillEvalError("new study plans must freeze the native model selection")
+    elif data["catalog_sha256"] is None:
+        raise SkillEvalError("new study plans must freeze the catalog digest")
     if value["schema_version"] < 4 and (
         any(
             key in value or key in data
@@ -349,17 +382,21 @@ def _plan(path: Path, expected: str) -> tuple[dict[str, Any], StudySpec]:
     if value["schema_version"] >= 3 and any("mode" not in task for task in data["tasks"]):
         raise SkillEvalError("new study plans must freeze task modes")
     spec = StudySpec.model_validate_json(json.dumps(data))
-    if value["schema_version"] == 4 and value.get("acceptance_policy") != spec.acceptance_policy:
+    if value["schema_version"] >= 4 and value.get("acceptance_policy") != spec.acceptance_policy:
         raise SkillEvalError("frozen acceptance policy differs from study specification")
     if value["schema_version"] >= 2 and value.get("invocations") != _invocations(
         spec, value.get("skill_name", "")
     ):
         raise SkillEvalError("frozen invocation prompts differ from treatment policy")
     if value["assignments"] != _matrix(spec) or (value["model"], value["effort"]) != (
-        MODEL,
-        EFFORT,
+        spec.model,
+        spec.effort,
     ):
         raise SkillEvalError("study matrix or native model contract differs")
+    if value["schema_version"] < 5 and (value["model"], value["effort"]) != (MODEL, EFFORT):
+        raise SkillEvalError("legacy study plans cannot change the native model contract")
+    if value["schema_version"] >= 5 and value["catalog_sha256"] != spec.catalog_sha256:
+        raise SkillEvalError("frozen catalog digest differs from study specification")
     return value, spec
 
 
@@ -478,6 +515,12 @@ def _checked_dispatch(
         raise SkillEvalError("dispatch acceptance metadata differs from frozen study plan")
     if dispatch.get("native_expected", {}).get("web_search", False) is not spec.web_search:
         raise SkillEvalError("dispatch web search policy differs from frozen study plan")
+    if plan["schema_version"] >= 5:
+        expected = dispatch.get("native_expected", {})
+        if any(
+            expected.get(key) != getattr(spec, key) for key in ("model", "effort", "catalog_sha256")
+        ):
+            raise SkillEvalError("dispatch model selection differs from frozen study plan")
     return dispatch
 
 
@@ -556,12 +599,14 @@ def _summary_fields(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def _cost(path: Path, report: dict[str, Any] | None) -> dict[str, Any]:
-    schedule = _document(path / "dispatch.json").get("price_schedule")
-    usage = (report or {}).get("usage_accounting", {"model": MODEL, "status": "unknown"})
+    dispatch = _document(path / "dispatch.json")
+    schedule = dispatch.get("price_schedule")
+    model = dispatch["native_expected"]["model"]
+    usage = (report or {}).get("usage_accounting", {"model": model, "status": "unknown"})
     return estimate_api_equivalent_cost(
         usage,
         PriceSchedule.model_validate_json(json.dumps(schedule)) if schedule is not None else None,
-        model=MODEL,
+        model=model,
     )
 
 
@@ -694,8 +739,13 @@ def run_study(
                     "mode": task.mode,
                     "input_digest": task.input_sha256,
                     "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
-                    "model": MODEL,
-                    "effort": EFFORT,
+                    "model": spec.model,
+                    "effort": spec.effort,
+                    **(
+                        {"catalog_sha256": spec.catalog_sha256}
+                        if plan["schema_version"] >= 5
+                        else {}
+                    ),
                     "image": plan["image"],
                     "native_timeout_seconds": spec.native_timeout_seconds,
                     "identity_sha256": object_digest(plan["identity"]),
@@ -741,6 +791,9 @@ def run_study(
                         image=Path(spec.image),
                         image_sha256=spec.image_sha256,
                         catalog=Path(spec.catalog),
+                        model=spec.model,
+                        effort=spec.effort,
+                        catalog_sha256=spec.catalog_sha256 or runner.CATALOG_SHA256,
                         auth_file=auth_file,
                         mode=task.mode,
                         native_timeout_seconds=spec.native_timeout_seconds,
@@ -847,6 +900,11 @@ def report_study(plan_path: Path, expected_sha256: str, output: Path) -> dict[st
         "status": "complete" if settled else "partial",
         "scope": "development-only",
         "scored_admitted": False,
+        **(
+            {"model": spec.model, "effort": spec.effort, "catalog_sha256": spec.catalog_sha256}
+            if plan["schema_version"] >= 5
+            else {}
+        ),
         "human_audit": "required-pending",
         "primary_attempt_policy": spec.primary_attempt_policy,
         "invocation_policy": spec.invocation_policy,

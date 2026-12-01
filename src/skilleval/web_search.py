@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from skilleval._vendor import openbench_gateway as _vendor
 from skilleval.errors import SkillEvalError
+from skilleval.model_selection import selected_entry
 
 MODEL = "gpt-6.1-sol"
 
@@ -143,7 +144,7 @@ def validate_web_search_body(raw: bytes, config: object) -> dict[str, Any]:
         raise ValueError("request violates inference policy") from None
 
 
-def effective_catalog(raw: bytes, *, web_search: bool = False) -> bytes:
+def effective_catalog(raw: bytes, *, web_search: bool = False, model: str = MODEL) -> bytes:
     """Derive an opt-in native profile without changing its source catalog."""
     if type(web_search) is not bool:
         raise SkillEvalError("invalid native web search capability")
@@ -153,20 +154,9 @@ def effective_catalog(raw: bytes, *, web_search: bool = False) -> bytes:
         if len(raw) > 16 * 1024 * 1024:
             raise ValueError
         catalog = _vendor._json(raw)
-        if not isinstance(catalog, dict) or not isinstance(catalog.get("models"), list):
-            raise ValueError
-        entries = [
-            entry
-            for entry in catalog["models"]
-            if isinstance(entry, dict) and entry.get("slug") == MODEL
-        ]
-        if (
-            len(entries) != 1
-            or entries[0].get("use_responses_lite") is not True
-            or entries[0].get("tool_mode") != "code_mode_only"
-        ):
-            raise ValueError
-        entries[0]["use_responses_lite"] = False
+        entry = selected_entry(catalog, model)
+        entry["use_responses_lite"] = False
         return (json.dumps(catalog, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
-    except (ValueError, TypeError, UnicodeError, RecursionError):
-        raise SkillEvalError("native web search requires the expected Sol catalog entry") from None
+    except (ValueError, TypeError, UnicodeError, RecursionError, SkillEvalError):
+        selected = "expected Sol" if model == MODEL else "selected model"
+        raise SkillEvalError(f"native web search requires the {selected} catalog entry") from None

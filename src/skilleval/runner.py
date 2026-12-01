@@ -841,6 +841,9 @@ def run_native(
     judge_profile: str = "codex-sol",
     claude_binary: Path | None = None,
     web_search: bool = False,
+    model: str = MODEL,
+    effort: str = EFFORT,
+    catalog_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Execute explicitly authorized development work; never creates admission.
 
@@ -865,6 +868,9 @@ def run_native(
             or synthetic_transport is not None
             or context_control is not None
             or web_search
+            or model != MODEL
+            or effort != EFFORT
+            or catalog_sha256 is not None
         ):
             raise SkillEvalError(
                 "Claude supports judge mode with native subscription login; "
@@ -889,6 +895,15 @@ def run_native(
         )
     if catalog is None or claude_binary is not None:
         raise SkillEvalError("Codex requires its model catalog and no Claude binary")
+    if mode == "judge" and (model, effort) != (selected_judge.model, selected_judge.effort):
+        raise SkillEvalError("judge model and effort must match its prepared profile")
+    selected_catalog_sha256 = catalog_sha256 if catalog_sha256 is not None else CATALOG_SHA256
+    if not re.fullmatch(r"[0-9a-f]{64}", selected_catalog_sha256):
+        raise SkillEvalError("invalid model catalog digest")
+    from skilleval.model_selection import validate_selection
+
+    if (model, effort, selected_catalog_sha256) != (MODEL, EFFORT, CATALOG_SHA256):
+        validate_selection(catalog, model, effort)
     started = time.monotonic()
     native_timeout_seconds = native_deadline(mode, native_timeout_seconds)
     if limits is None:
@@ -920,7 +935,7 @@ def run_native(
     from skilleval.treatments import check_task_baseline
 
     check_task_baseline(input_bundle)
-    if file_digest(catalog) != CATALOG_SHA256:
+    if file_digest(catalog) != selected_catalog_sha256:
         raise SkillEvalError("native model catalog differs from pinned source")
     if synthetic_transport is None:
         if auth_file is None:
@@ -947,8 +962,8 @@ def run_native(
         "original_input": {"path": str(input_bundle), "sha256": expected_digest},
         "copied_input": {"sha256": expected_digest, "files": manifest["files"]},
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
-        "model": MODEL,
-        "effort": EFFORT,
+        "model": model,
+        "effort": effort,
         "capture_policy": app_server.CAPTURE_POLICY,
         "reasoning_summary_requested": "auto",
         "gateway_limits": asdict(limits),
@@ -962,7 +977,7 @@ def run_native(
         "artifact_limits": {"bytes": max_artifact_bytes, "files": max_artifact_files},
         "image": session.ticket["image"],
         "machine_name": session.machine,
-        "catalog_sha256": CATALOG_SHA256,
+        "catalog_sha256": selected_catalog_sha256,
         "task_quality": "unassessed",
         "skill_consultation": "unknown",
         "usage": None,
@@ -1030,8 +1045,8 @@ def run_native(
             validate_inference_body(
                 raw,
                 vendor.GatewayConfig(
-                    MODEL,
-                    EFFORT,
+                    model,
+                    effort,
                     limits.max_requests,
                     limits.max_body_bytes,
                     limits.timeout_seconds,
@@ -1071,12 +1086,16 @@ def run_native(
     try:
         from skilleval.web_search import effective_catalog
 
-        catalog_bytes = effective_catalog(catalog.read_bytes(), web_search=web_search)
+        catalog_bytes = effective_catalog(catalog.read_bytes(), web_search=web_search, model=model)
         if web_search:
             report["effective_catalog_sha256"] = hashlib.sha256(catalog_bytes).hexdigest()
             report["catalog_adaptation"] = "native-web-search-responses-v1"
         config = codex_provider_config(
-            8765, Path(GUEST_ROOT) / "models.json", web_search=web_search
+            8765,
+            Path(GUEST_ROOT) / "models.json",
+            web_search=web_search,
+            model=model,
+            effort=effort,
         )
         settings: dict[str, Any] = {
             "native_timeout_seconds": native_timeout_seconds,
@@ -1144,6 +1163,8 @@ def run_native(
             request_observer=observe_request,
             test_transport=synthetic_transport,
             web_search=web_search,
+            model=model,
+            effort=effort,
         ) as broker:
             session.ticket["config"].update(
                 {
@@ -1405,7 +1426,7 @@ def run_native(
         report["usage_accounting"] = normalize_codex_usage(
             parsed["events"],
             codex_identity=report.get("codex_identity", {}),
-            model=MODEL,
+            model=model,
             provider_observations=[
                 row for row in report.get("broker_receipts", []) if row.get("event") == "request"
             ],

@@ -12,7 +12,9 @@ from semantic quality and judge overhead.
 
 New plans default to explicit-use ON/OFF. Schema-1 plans retain natural availability;
 schema-2 plans retain their declared invocation policy. Both older versions remain
-review-only. Native usage normalization, optional conditional
+review-only. Schema-3 and -4 plans retain their fixed GPT-6.1 Sol/high model
+route and catalog contract. Versions 1–4 reject model-selection fields added by schema 5; retained
+bytes are never upgraded. Native usage normalization, optional conditional
 pricing and descriptive efficiency reporting are implemented; the
 [accounting contract](ACCOUNTING.md) states their semantics and remaining limits.
 Live development verification on 2026-10-28 completed both arms, matched core
@@ -27,7 +29,12 @@ quality or skill benefit.
 snapshots, their separately retained digests, a captured skill bundle, and the
 explicit runtime/image/catalog paths. Source images and task bundles stay outside
 run directories. The common task brief is unchanged across arms. The native route
-currently pins GPT-6.1 Sol/high; the observed Codex version remains in each outcome.
+defaults to GPT-6.1 Sol/high and its pinned catalog. Optional `model`, `effort`,
+and `catalog_sha256` select one model route for the entire study. An omitted
+catalog digest selects the legacy pinned digest; a custom catalog must supply its
+exact digest. Custom selections must be admitted by the selected catalog. Both
+arms retain the same selection; use separate studies to compare models. The
+observed Codex version remains in each outcome.
 Duplicate task snapshots are repetitions, not independent task IDs.
 
 Research studies can set `"web_search": true` before preparation. The frozen
@@ -53,8 +60,9 @@ uv run skilleval study report "$study_dir/study-plan.json" --sha256 PLAN_SHA256 
 Planning does not launch a VM or read credentials. It freezes prompt/task/skill
 identities, runtime and control-source fingerprints, image identity, native
 budgets, optional price schedule, retry limit, and expanded dispatch order. New
-schema-4 plans freeze each task's `mode` (`review` or `repair`), the skill name
-and each arm's exact invocation:
+schema-5 plans freeze the model, reasoning effort and catalog digest alongside
+each task's `mode` (`review` or `repair`), the skill name and each arm's exact
+invocation:
 
 - OFF (`absent`) receives the original task prompt without the selected skill.
 - ON (`available`) installs the complete captured package and prefixes that prompt
@@ -76,7 +84,7 @@ baseline/reference environment-validation receipt; preparation and each dispatch
 check that receipt against current execution identity. Existing unpackaged plans
 remain readable and do not acquire validation retroactively.
 
-Schema-4 plans also freeze `acceptance_policy`. Prefer `mapped-acceptance-v1`
+Schema-4 and newer plans also freeze `acceptance_policy`. Prefer `mapped-acceptance-v1`
 when repair/document acceptance criteria are ready to freeze, and supply each
 task's `acceptance_map` and `acceptance_map_sha256`. Every mapped task must have a
 matching package, environment validation and
@@ -107,6 +115,11 @@ repair/document tasks to select the mapped policy.
 Task/repetition blocks are shuffled with the declared seed; each adjacent pair
 has randomly ordered absent and available arms. Execution is sequential.
 
+Preparation receipts, dispatch expectations and schema-5 reports retain the selected
+model, effort and catalog digest. Readback checks those bindings; native receipts
+must agree. Cost accounting uses the selected model identity, and a supplied
+price schedule must cover that exact model. Missing rates or usage remain unknown.
+
 An optional `price_schedule` is embedded in the study spec and frozen plan;
 `null` leaves cost unknown. `schema price-schedule` owns its fields. The dated
 [standard API scenario](../../examples/pricing/gpt-6.1-sol-standard-2026-10-28.json)
@@ -117,8 +130,9 @@ Retain the returned plan digest separately. Changed inputs or code require a new
 plan. Before every attempt, including retries, the controller rechecks the frozen
 inputs and current execution identity. If the spec includes an admission path and
 digest, it also revalidates the seal at that boundary and checks the selected
-runtime/image/catalog route. A bounded-control seal still does not qualify a new
-task, grader or scored campaign. Omitting the seal is permitted only for explicit
+runtime/image/catalog route. Existing admission seals cover only the legacy
+model/effort/catalog selection; custom selections cannot use them. A bounded-control
+seal still does not qualify a new task, grader or scored campaign. Omitting the seal is permitted only for explicit
 development runs. There is no scored override or automated human-audit approval.
 
 The preparation receipt reports reserved attempt and provider-request ceilings.
