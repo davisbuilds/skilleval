@@ -97,8 +97,9 @@ still exists. `issues` flags unindexed or invalid manifests and missing
 dependencies. References from `audits/` do not count: receipts are history.
 
 `retire GROUP/NAME` previews by default. It reports `blocked` (exit 1) while
-another entry references the target, a study lock inside it is held, or a file
-elsewhere could not be read. `--apply` deletes without following links and
+another entry references the target, a study lock inside it is held, a VM
+recovery ticket inside it lacks completed cleanup or its runtime HOME still
+exists, or any file or directory in the store could not be read. `--apply` deletes without following links and
 appends one line to `audits/retirements.jsonl` with the entry, class, purpose,
 reason, size, outside prefixes, host and time. A receipt records the deletion;
 it cannot restore data.

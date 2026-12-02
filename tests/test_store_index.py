@@ -186,3 +186,52 @@ def test_cli_status_and_retire(store: Path, capsys: pytest.CaptureFixture[str]) 
     assert cli.main([*applied, "--apply", "--root", str(store)]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "retired"
     assert not (store / "experiments/scratch-b").exists()
+
+
+def test_retire_waits_for_vm_recovery(store: Path) -> None:
+    ticket = store / "experiments/scratch-b/native/recovery.json"
+    ticket.parent.mkdir()
+    record = {
+        "kind": "skilleval-lifecycle-recovery",
+        "cleanup_complete": False,
+        "runtime_home_removed": False,
+        "runtime_home": str(store.parent / "vm-home"),
+    }
+    ticket.write_text(json.dumps(record))
+    result = retire("experiments/scratch-b", "done", apply=True, root=store)
+    assert (result["status"], result["unrecovered"]) == ("blocked", ["native/recovery.json"])
+    ticket.write_text(json.dumps(record | {"cleanup_complete": True, "runtime_home_removed": True}))
+    (store.parent / "vm-home").mkdir()
+    assert retire("experiments/scratch-b", "done", root=store)["status"] == "blocked"
+    (store.parent / "vm-home").rmdir()
+    assert retire("experiments/scratch-b", "done", root=store)["status"] == "eligible"
+
+
+def test_unreadable_consumer_directories_block_retirement(store: Path) -> None:
+    hidden = store / "experiments/study-a/hidden"
+    hidden.mkdir()
+    (hidden / "ref.txt").write_text(str(store / "images/img-orphan"))
+    hidden.chmod(0)
+    try:
+        report = store_status(store)
+        result = retire("images/img-orphan", "unused", apply=True, root=store)
+    finally:
+        hidden.chmod(0o700)
+    assert report["unreadable_files"] == ["experiments/study-a/hidden"]
+    assert (result["status"], result["unreadable"]) == (
+        "blocked",
+        ["experiments/study-a/hidden"],
+    )
+    assert (store / "images/img-orphan").exists()
+
+
+def test_json_escaped_non_ascii_store_paths_are_consumers(tmp_path: Path) -> None:
+    root = tmp_path / "rené store"
+    initialize(root)
+    (root / "captures/cap-1").mkdir()
+    manifest(root / "experiments/run", **{"class": "study", "purpose": "x"})
+    (root / "experiments/run/report.json").write_text(
+        json.dumps({"capture": str(root / "captures/cap-1")}, ensure_ascii=True)
+    )
+    assert "\\u00e9" in (root / "experiments/run/report.json").read_text()
+    assert entry(store_status(root), "captures/cap-1")["referenced_by"] == ["experiments/run"]

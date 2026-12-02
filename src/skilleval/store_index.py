@@ -28,6 +28,8 @@ CLASSES = ("study", "scratch")
 MANIFEST = "experiment.json"
 RECEIPTS = "retirements.jsonl"
 LOCK = ".study.lock"
+TICKET = "recovery.json"
+TICKET_BYTES = 1024 * 1024
 NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
 TARGET = re.compile(rf"({'|'.join(ENTRY_GROUPS)})/({NAME})")
 CHUNK_BYTES = 1024 * 1024
@@ -78,7 +80,11 @@ def _manifest(path: Path) -> tuple[dict[str, Any] | None, str | None]:
 class _Scanner:
     def __init__(self, root: Path) -> None:
         home = os.fsencode(Path.home())
-        self.roots = (os.fsencode(root), quote(str(root)).encode())
+        spellings = (os.fsencode(root), quote(str(root)).encode(), json.dumps(str(root))[1:-1])
+        self.roots = tuple(
+            dict.fromkeys(item if isinstance(item, bytes) else item.encode() for item in spellings)
+        )
+        self.base = root
         self.store = re.compile(
             rb"(?:"
             + rb"|".join(re.escape(item) for item in self.roots)
@@ -103,14 +109,14 @@ class _Scanner:
         }
         paths = [path] if not path.is_dir() else []
         if path.is_dir():
-            for parent, directories, files in os.walk(path):
+            for parent, directories, files in os.walk(path, onerror=self._failed):
                 directories.sort()
                 paths.extend(Path(parent) / name for name in sorted(files))
         for file in paths:
             try:
                 info = os.lstat(file)
             except OSError:
-                self.unreadable.append(str(file.relative_to(path.parent.parent)))
+                self.unreadable.append(str(file.relative_to(self.base)))
                 continue
             if not stat.S_ISREG(info.st_mode):
                 continue
@@ -122,8 +128,11 @@ class _Scanner:
             try:
                 self._scan(file, found)
             except OSError:
-                self.unreadable.append(str(file.relative_to(path.parent.parent)))
+                self.unreadable.append(str(file.relative_to(self.base)))
         return found
+
+    def _failed(self, error: OSError) -> None:
+        self.unreadable.append(str(Path(error.filename).relative_to(self.base)))
 
     def _scan(self, file: Path, found: dict[str, Any]) -> None:
         descriptor = os.open(file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -217,10 +226,36 @@ def store_status(root: Path | None = None) -> dict[str, Any]:
     }
 
 
-def _running(path: Path) -> list[str]:
-    held = []
-    for parent, directories, files in os.walk(path):
+def _unrecovered(ticket: Path) -> bool:
+    try:
+        descriptor = os.open(ticket, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as stream:
+            record = _parse_json(stream.read(TICKET_BYTES + 1))
+    except (OSError, SkillEvalError):
+        return True
+    if not isinstance(record, dict) or record.get("kind") != "skilleval-lifecycle-recovery":
+        return False
+    home = record.get("runtime_home")
+    return (
+        record.get("cleanup_complete") is not True
+        or record.get("runtime_home_removed") is not True
+        or not isinstance(home, str)
+        or os.path.lexists(home)
+    )
+
+
+def _activity(path: Path) -> tuple[list[str], list[str], list[str]]:
+    held: list[str] = []
+    unrecovered: list[str] = []
+    unreadable: list[str] = []
+
+    def failed(error: OSError) -> None:
+        unreadable.append(str(Path(error.filename).relative_to(path)))
+
+    for parent, directories, files in os.walk(path, onerror=failed):
         directories.sort()
+        if TICKET in files and _unrecovered(Path(parent) / TICKET):
+            unrecovered.append(str((Path(parent) / TICKET).relative_to(path)))
         if LOCK not in files:
             continue
         lock = Path(parent) / LOCK
@@ -231,7 +266,7 @@ def _running(path: Path) -> list[str]:
             held.append(str(lock.relative_to(path)))
         finally:
             os.close(descriptor)
-    return held
+    return held, unrecovered, unreadable
 
 
 def _append_receipt(root: Path, record: dict[str, Any]) -> None:
@@ -266,9 +301,9 @@ def retire(
         raise SkillEvalError("retirement target must not be a symlink")
     status = store_status(selected)
     row = next(item for item in status["entries"] if item["entry"] == target)
-    running = _running(path) if stat.S_ISDIR(info.st_mode) else []
-    unreadable = [item for item in status["unreadable_files"] if not item.startswith(target + "/")]
-    blocked = bool(row["referenced_by"] or running or unreadable)
+    running, unrecovered, inside = _activity(path) if stat.S_ISDIR(info.st_mode) else ([], [], [])
+    unreadable = sorted({*status["unreadable_files"], *(f"{target}/{item}" for item in inside)})
+    blocked = bool(row["referenced_by"] or running or unrecovered or unreadable)
     result = {
         "status": "blocked" if blocked else "eligible",
         "kind": "skilleval-store-retirement",
@@ -280,7 +315,8 @@ def retire(
         "bytes": row["bytes"],
         "referenced_by": row["referenced_by"],
         "running": running,
-        "unreadable_elsewhere": unreadable,
+        "unrecovered": unrecovered,
+        "unreadable": unreadable,
         "external_prefixes": row["external_prefixes"],
         "skipped_binary_files": status["skipped_binary_files"],
         "applied": False,
