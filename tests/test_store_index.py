@@ -286,3 +286,18 @@ def test_receipt_records_intent_before_outcome(
     lines = [json.loads(line) for line in (store / "audits" / "retirements.jsonl").open()]
     assert [line["status"] for line in lines] == ["retiring", "partial"]
     assert {line["entry"] for line in lines} == {"experiments/scratch-b"}
+
+
+def test_large_recovered_tickets_do_not_block_retirement(store: Path) -> None:
+    ticket = store / "experiments/scratch-b/native/recovery.json"
+    ticket.parent.mkdir()
+    record = {
+        "kind": "skilleval-lifecycle-recovery",
+        "cleanup_complete": True,
+        "runtime_home_removed": True,
+        "runtime_home": str(store.parent / "vm-home"),
+        "inventory": "x" * (2 * 1024 * 1024),
+    }
+    ticket.write_text(json.dumps(record))
+    result = retire("experiments/scratch-b", "done", root=store)
+    assert (result["status"], result["unrecovered"]) == ("eligible", [])

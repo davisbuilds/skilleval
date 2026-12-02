@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 from skilleval.errors import SkillEvalError
 from skilleval.evidence import _directory, _parse_json, _read_file
+from skilleval.lifecycle import TICKET, TICKET_BYTES
 from skilleval.storage import IDENTITY, MARKER, data_root
 
 ENTRY_GROUPS = ("experiments", "captures", "images", "tools")
@@ -28,8 +29,6 @@ CLASSES = ("study", "scratch")
 MANIFEST = "experiment.json"
 RECEIPTS = "retirements.jsonl"
 LOCK = ".study.lock"
-TICKET = "recovery.json"
-TICKET_BYTES = 1024 * 1024
 SAFE_RMTREE = shutil.rmtree.avoids_symlink_attacks
 NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
 TARGET = re.compile(rf"({'|'.join(ENTRY_GROUPS)})/({NAME})")
