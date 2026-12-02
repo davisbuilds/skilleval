@@ -1,0 +1,188 @@
+import fcntl
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from skilleval import cli, store_index
+from skilleval.errors import SkillEvalError
+from skilleval.storage import initialize
+from skilleval.store_index import retire, store_status
+
+
+def manifest(directory: Path, **fields: object) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "experiment.json").write_text(json.dumps({"schema_version": 1, **fields}))
+
+
+@pytest.fixture
+def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    root = home / "Application Support/store"
+    initialize(root)
+    study = root / "experiments/study-a"
+    manifest(
+        study,
+        **{"class": "study", "purpose": "write-spec ON/OFF", "entry": "report.json"},
+        depends_on=["captures/cap-1"],
+    )
+    (study / "report.json").write_text(
+        json.dumps(
+            {
+                "image": str(root / "images/img-1/image.tar"),
+                "old": str(home / "Dev/.worktrees/old-x/.local/runs/plan.json"),
+            }
+        )
+    )
+    manifest(root / "experiments/scratch-b", **{"class": "scratch", "purpose": "probe"})
+    (root / "experiments/scratch-b/events.jsonl").write_text(
+        json.dumps({"uri": "file://" + str(root / "captures/cap-1").replace(" ", "%20")})
+    )
+    (root / "experiments/scratch-b/log.txt").write_text("nothing shared\n")
+    (root / "experiments/loose-c").mkdir()
+    (root / "experiments/loose-c/run.json").write_text("{}")
+    (root / "captures/cap-1").mkdir()
+    (root / "captures/cap-1/manifest.json").write_text("{}")
+    (root / "images/img-1").mkdir()
+    (root / "images/img-1/image.tar").write_bytes(b"\0" * 64)
+    (root / "images/img-orphan").mkdir()
+    (root / "images/img-orphan/image.tar").write_bytes(
+        b"\0binary " + str(root / "images/img-1").encode()
+    )
+    retired = json.dumps({"was": str(root / "images/img-orphan")})
+    (root / "audits/old-receipt.json").write_text(retired)
+    return root
+
+
+def entry(report: dict, name: str) -> dict:
+    return next(item for item in report["entries"] if item["entry"] == name)
+
+
+def test_status_reports_classes_consumers_and_outside_locators(store: Path) -> None:
+    report = store_status(store)
+    assert report["status"] == "ok"
+    study = entry(report, "experiments/study-a")
+    assert (study["class"], study["purpose"], study["entry_report"]) == (
+        "study",
+        "write-spec ON/OFF",
+        "report.json",
+    )
+    assert study["files"] == 2 and study["bytes"] > 0
+    assert entry(report, "experiments/scratch-b")["class"] == "scratch"
+    assert entry(report, "experiments/loose-c")["class"] is None
+    assert entry(report, "captures/cap-1")["referenced_by"] == [
+        "experiments/scratch-b",
+        "experiments/study-a",
+    ]
+    assert entry(report, "images/img-1")["referenced_by"] == ["experiments/study-a"]
+    assert entry(report, "images/img-orphan")["referenced_by"] == []
+    assert {"entry": "experiments/loose-c", "issue": "unindexed"} in report["issues"]
+    assert report["external_locators"] == [
+        {
+            "prefix": str(Path.home() / "Dev/.worktrees/old-x"),
+            "exists": False,
+            "referenced_by": ["experiments/study-a"],
+        }
+    ]
+    assert report["skipped_binary_files"] == 2
+
+
+def test_status_finds_references_across_read_chunks(
+    store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store_index, "CHUNK_BYTES", 16)
+    (store / "experiments/scratch-b/log.txt").write_text(
+        "x" * 13 + str(store / "images/img-orphan/image.tar") + "\n"
+    )
+    assert entry(store_status(store), "images/img-orphan")["referenced_by"] == [
+        "experiments/scratch-b"
+    ]
+
+
+def test_invalid_manifests_are_reported_not_trusted(store: Path) -> None:
+    (store / "experiments/loose-c/experiment.json").write_text(
+        json.dumps({"schema_version": 1, "class": "keeper"})
+    )
+    report = store_status(store)
+    assert entry(report, "experiments/loose-c")["class"] is None
+    assert {"entry": "experiments/loose-c", "issue": "invalid-manifest"} in report["issues"]
+
+
+def test_retire_refuses_referenced_entries_and_previews_by_default(store: Path) -> None:
+    blocked = retire("images/img-1", "superseded", root=store)
+    assert blocked["status"] == "blocked"
+    assert blocked["referenced_by"] == ["experiments/study-a"]
+    preview = retire("experiments/scratch-b", "probe finished", root=store)
+    assert preview["status"] == "eligible"
+    assert preview["applied"] is False
+    assert (store / "experiments/scratch-b/log.txt").exists()
+    assert not (store / "audits/retirements.jsonl").exists()
+
+
+def test_retire_apply_deletes_and_appends_receipt(store: Path) -> None:
+    result = retire("experiments/study-a", "pilot superseded by v2", apply=True, root=store)
+    assert result["status"] == "retired"
+    assert not (store / "experiments/study-a").exists()
+    lines = (store / "audits/retirements.jsonl").read_text().splitlines()
+    receipt = json.loads(lines[0])
+    assert {k: receipt[k] for k in ("entry", "class", "purpose", "reason", "files")} == {
+        "entry": "experiments/study-a",
+        "class": "study",
+        "purpose": "write-spec ON/OFF",
+        "reason": "pilot superseded by v2",
+        "files": 2,
+    }
+    assert receipt["bytes"] > 0 and receipt["host"] and receipt["retired_at"]
+    assert receipt["external_prefixes"] == [str(Path.home() / "Dev/.worktrees/old-x")]
+    assert retire("images/img-1", "no consumers left", root=store)["status"] == "eligible"
+    retire("experiments/scratch-b", "done", apply=True, root=store)
+    assert len((store / "audits/retirements.jsonl").read_text().splitlines()) == 2
+
+
+def test_retire_refuses_a_running_study(store: Path) -> None:
+    run = store / "experiments/scratch-b/study"
+    run.mkdir()
+    descriptor = os.open(run / ".study.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = retire("experiments/scratch-b", "done", apply=True, root=store)
+    finally:
+        os.close(descriptor)
+    assert (result["status"], result["running"]) == ("blocked", ["study/.study.lock"])
+    assert run.exists()
+    assert retire("experiments/scratch-b", "done", apply=True, root=store)["status"] == "retired"
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["audits/old-receipt.json", "experiments", "experiments/../images", "experiments/missing"],
+)
+def test_retire_targets_one_existing_entry(store: Path, target: str) -> None:
+    with pytest.raises(SkillEvalError):
+        retire(target, "x", apply=True, root=store)
+
+
+def test_retire_requires_a_reason_and_refuses_symlinks(store: Path, tmp_path: Path) -> None:
+    with pytest.raises(SkillEvalError, match="reason"):
+        retire("experiments/scratch-b", "  ", root=store)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("keep")
+    (store / "experiments/linked").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(SkillEvalError):
+        retire("experiments/linked", "x", apply=True, root=store)
+    assert (outside / "keep").exists()
+
+
+def test_cli_status_and_retire(store: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["storage", "status", "--root", str(store)]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+    blocked = ["storage", "retire", "images/img-1", "--reason", "x", "--root", str(store)]
+    assert cli.main(blocked) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "blocked"
+    applied = ["storage", "retire", "experiments/scratch-b", "--reason", "done"]
+    assert cli.main([*applied, "--apply", "--root", str(store)]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "retired"
+    assert not (store / "experiments/scratch-b").exists()

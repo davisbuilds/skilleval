@@ -11,6 +11,8 @@ readable.
 uv run skilleval storage init
 experiment_dir="$(uv run skilleval storage path experiments debugging-v1 --plain)"
 mkdir "$experiment_dir"
+printf '%s\n' '{"schema_version": 1, "class": "study", "purpose": "debugging ON/OFF"}' \
+  > "$experiment_dir/experiment.json"
 # Pass fresh child paths such as "$experiment_dir/study" to --output.
 ```
 
@@ -35,47 +37,79 @@ semantics. Choose a fresh experiment name for a new generation. Keep full paths
 quoted in shell commands. Record outputs stay immutable; retries get new paths.
 
 Initialization does not move old data or configure backup. These files can contain
-private source and transcripts. Backup scope, access and restore verification
-need an explicit operator policy; a stable directory alone provides no backup.
+private source and transcripts; see the [retention policy](#retention-policy) for
+what is kept and the absence of backup.
 
-## Organization and experiment retirement
+## Retention policy
 
-Keep a small private `INDEX.md` at the data root. For each experiment or related
-cohort, record its purpose, status (`active`, `reference`, or `retired`), entry
-report, required captures/images/tools and retention decision. Include legacy
-locations in the index instead of moving frozen evidence to make the directory
-tree look uniform. The index is operator-maintained navigation, not an input to
-admission, a dependency resolver or an automatic deletion policy.
+Every directory under `experiments/` is one experiment. Record its class in an
+`experiment.json` at its top level when you create it:
 
-New durable outputs belong in these groups. Use checkout-local `.local/` only for
-disposable scratch and explicitly indexed legacy evidence or dependency anchors.
-Keep shared pinned assets in `images/` and `tools/`; retire them only after checking
-their remaining consumers. A build-provenance reference may document an ancestor
-without requiring its bytes for current execution, but deleting it forfeits that
-historical rebuild route. Record that distinction.
+```json
+{
+  "schema_version": 1,
+  "class": "study",
+  "purpose": "write-spec ON/OFF pilot",
+  "entry": "review/packet.json",
+  "depends_on": ["captures/write-spec-v1"]
+}
+```
 
-Preserving original evidence means leaving retained records immutable; it does
-not require keeping every development experiment forever. An explicit operator
-decision may retire a complete obsolete cohort:
+| Class | Holds | Kept until |
+| --- | --- | --- |
+| `study` | Skill ON/OFF comparisons with their attempts, failures, judgments and audits | An explicit operator decision retires it |
+| `scratch` | Development byproducts: controls, qualification and readiness runs, probes, sweeps | Its conclusion lives in public docs or a script and nothing references it |
 
-1. Identify the exact directories and verify they have no active writers or
-   required consumers among retained experiments. Inspect actual readers as well
-   as path references; a text search alone cannot establish dependency safety.
-2. Extract reusable qualification code, recipes and minimal authored regression
-   fixtures into the public project. Remove private paths and pilot-specific
-   assumptions and verify the portable entry points before deleting their source.
-3. Save a compact private retirement receipt: scope, reason, file identities and
-   sizes, consequential conclusions/corrections, and the replay or rebuild
-   capabilities being relinquished. Keep original failures and corrections
-   together in the summary; do not turn retired results into fresh evidence.
-4. Delete only the reviewed cohort, then check retained identities and actual
-   result readers. Update the private index with the receipt and retired status.
+`entry` optionally names the report to open first. `depends_on` lists store
+entries the experiment needs beyond the paths its records already name. The
+manifest is operator metadata: editing it changes no record, and admission,
+studies and reports never read it.
 
-This is deliberate whole-experiment retirement, separate from the narrow
-`prune`/`prune-staging` commands below. There is no recursive garbage collector or
-automatic age threshold. A receipt records the deletion; it cannot reconstruct
-removed data. Choose archival and verified backup instead when future replay is
-still required.
+1. Durable data lives only in this store. A checkout's `.local/` and everything
+   in an implementation worktree is scratch and leaves with the worktree. Shared
+   pinned inputs belong in `captures/`, `images/` and `tools/`.
+2. Retire a whole experiment, never a favorable subset. Failed attempts stay with
+   their study until the study goes.
+3. Before retiring, move anything reusable (qualification code, recipes, minimal
+   regression fixtures) into the public project without private paths.
+4. Each host keeps its own store and checks it with `storage status`. Nothing is
+   backed up: losing a store means rerunning. Decide on backup before running a
+   study whose results you intend to publish.
+5. When replay is no longer worth its bytes but the conclusions are, archive:
+   keep a compressed copy of the readable records (reports, judgments, audit
+   packets) under `audits/`, then retire the entry and say in the reason that
+   replay and rejudgment are lost.
+
+### Status and retirement
+
+```sh
+uv run skilleval storage status
+uv run skilleval storage retire experiments/probe-v1 --reason "superseded by a portable control"
+uv run skilleval storage retire experiments/probe-v1 --reason "superseded by a portable control" --apply
+```
+
+`status` is read-only. For each entry in `experiments`, `captures`, `images`
+and `tools` it reports class, purpose, file count, allocated and apparent bytes,
+and `referenced_by`: the other entries whose records name its absolute path
+(plain or URL-encoded) or whose manifest lists it. `external_locators` lists
+home-directory paths outside the store that records name, and whether each
+still exists. `issues` flags unindexed or invalid manifests and missing
+dependencies. References from `audits/` do not count: receipts are history.
+
+`retire GROUP/NAME` previews by default. It reports `blocked` (exit 1) while
+another entry references the target, a study lock inside it is held, or a file
+elsewhere could not be read. `--apply` deletes without following links and
+appends one line to `audits/retirements.jsonl` with the entry, class, purpose,
+reason, size, outside prefixes, host and time. A receipt records the deletion;
+it cannot restore data.
+
+The reference check reads text, not binary files: a path named only inside an
+image, archive or compressed file is invisible to it, and `status` reports how
+many binary files it skipped. It also cannot see consumers outside the store.
+No reference found is evidence, not proof; inspect the actual readers when a
+retirement matters. This is deliberate whole-entry retirement, separate from the
+narrow `prune`/`prune-staging` commands below. There is no recursive garbage
+collector or age threshold.
 
 Track reusable machinery, portable task/rubric templates, environment recipes,
 source pins and authored controls in Git. Keep instantiated private settings,
@@ -120,7 +154,7 @@ response includes a readable-summary positive control; `--auth-file` selects a
 bounded real-provider run and reports actual summary availability. Neither is a
 skill-effect experiment or scored admission.
 
-Rollouts remain with retained runs. Explicit cohort retirement may remove them;
+Rollouts remain with retained runs. Retiring their experiment removes them;
 there is no automatic age-based expiry, including for failed runs or pending
 audits. The staging cleanup commands below never delete them.
 
@@ -162,22 +196,14 @@ can have large logical capacities with small disk allocation; copying them with
 an unsuitable tool can inflate usage. Neither capacity nor summed APFS file
 allocation establishes unique physical bytes freed.
 
-## Retiring old implementation worktrees
+## Legacy locations
 
-Frozen records may embed absolute paths into other runs, captures or worker
-files. Readers deliberately reject symlink ancestors. Moving `.local` and adding
-a symlink can therefore break replay even when ordinary file reads succeed.
-
-For retained data, preserve the real evidence directory at its original path.
-Before removing a merged source checkout, inventory its dirty, untracked and
-ignored contents; verify there are no active consumers; preserve every evidence
-tree and external file referenced by frozen inputs. Retain nested Git histories
-inside captures. A source checkout's editable virtual environment is disposable;
-a captured task's Git history is not.
-
-Remove only merged, inactive source worktrees. Restore preserved evidence to the
-same real paths and verify original hashes plus actual task/assessment/report
-readers. Keep a maintenance inventory outside the retiring checkout. The remaining
-directory is a legacy evidence location, not a Git worktree. Do not treat it as
-an orphan and delete it during later source cleanup. General legacy relocation
-requires a supported locator migration; it is not implemented by `storage init`.
+Records made before this store existed embed absolute paths into a source
+checkout's `.local/` and into old implementation worktrees, and no-follow readers
+reject symlink aliases. Moving such a directory therefore breaks replay of every
+record that names it. `status` lists these under `external_locators`. Leave a
+still-referenced legacy directory at its real path until the experiments naming
+it are retired or archived; after that it is ordinary scratch. A non-Git
+directory under a worktree root may be one of these: check `external_locators`
+before deleting it. Relocation without rewriting frozen records needs a
+versioned locator scheme that does not exist yet.

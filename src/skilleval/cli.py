@@ -280,6 +280,21 @@ def parser() -> argparse.ArgumentParser:
     staging.add_argument(
         "--apply", action="store_true", help="Delete eligible copies; default is dry-run"
     )
+    status = storage_commands.add_parser(
+        "status", help="List store entries, classes, consumers and outside locators"
+    )
+    status.add_argument("--root", type=Path, help="Override SKILLEVAL_DATA_HOME/platform default")
+    retirement = storage_commands.add_parser(
+        "retire", help="Preview or delete one unreferenced store entry with a receipt"
+    )
+    retirement.add_argument("target", help="GROUP/NAME, such as experiments/probe-v1")
+    retirement.add_argument("--reason", required=True, help="Why this entry is no longer kept")
+    retirement.add_argument(
+        "--apply", action="store_true", help="Delete the entry; default is dry-run"
+    )
+    retirement.add_argument(
+        "--root", type=Path, help="Override SKILLEVAL_DATA_HOME/platform default"
+    )
     admission = commands.add_parser("admission", help="Seal or check bounded environment evidence")
     admission_commands = admission.add_subparsers(dest="operation", required=True)
     seal = admission_commands.add_parser("seal")
@@ -906,6 +921,14 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             return initialize(args.root)
         if args.operation == "path":
             return storage_path(args.group, args.name, root=args.root)
+        if args.operation == "status":
+            from skilleval.store_index import store_status
+
+            return store_status(args.root)
+        if args.operation == "retire":
+            from skilleval.store_index import retire
+
+            return retire(args.target, args.reason, apply=args.apply, root=args.root)
         if args.operation == "prune":
             return prune_images(args.directories, apply=args.apply)
         return prune_staging_runs(args.directories, apply=args.apply)
@@ -950,7 +973,7 @@ def main(argv: list[str] | None = None) -> int:
     return (
         1
         if result.get("status")
-        in ("failed", "incomplete", "error", "partial", "timed-out", "invalid-scope")
+        in ("failed", "incomplete", "error", "partial", "timed-out", "invalid-scope", "blocked")
         or result.get("accepted_by_checks") is False
         else 0
     )
