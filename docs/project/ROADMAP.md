@@ -55,12 +55,15 @@ and the adapted OpenBench gateway. External skills remain experimental inputs.
 
 ## Now: research capability and a relevant inquiry
 
-The next selected skill family is direct research. Qualify the opt-in
-[native web-search and research-judge route](../system/RESEARCH.md), then choose
-an actual unresolved inquiry for an explicit `deep-research` ON/OFF pilot. Topic
-selection and task-specific criteria remain open. Start with one faithful skill
-and equal retrieval access; measure supported, useful answers alongside total
-agent consumption. Native hosted-search metadata and model-authored verification
+The next selected skill family is direct research. Use the explicit
+[host-native Codex research route](../system/RESEARCH.md) for the exploratory
+`deep-research` ON/OFF pilot. The current inquiry concerns demonstrated reusable
+improvements from past agent runs without changing model weights, including
+transfer to new tasks and practical usefulness. Freeze new plans for the native
+route; earlier interrupted gateway attempts do not form a completed comparison.
+Start with one faithful skill and equal retrieval access; measure supported,
+useful answers alongside total agent consumption. Native research uses ordinary
+client authentication and transport without VM/image/catalog qualification. Native hosted-search metadata and model-authored verification
 notes have different evidence strength from retained source passages.
 
 Research-architect commissioning can later compare prompts through fresh,

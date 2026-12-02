@@ -67,10 +67,12 @@ records still name stay put (`storage status` lists them).
   separate. Missing telemetry is unknown. A read is not semantic application;
   authored controls are not holdouts; one pair is not a skill-effect estimate.
 - Give solvers ordinary work briefs without evaluation announcements. Keep
-  evaluation-only context inaccessible; operator-state isolation alone does not
-  establish that boundary. Preserve faithful upstream skill bytes and old evidence.
-  Model-directed commands use the unprivileged solver boundary; do not bypass it to make
-  a task pass. Qualify required tools and image contents through that same route.
+  evaluation-only context out of solver inputs. VM tasks additionally keep it
+  inaccessible through the unprivileged solver boundary; do not bypass that
+  boundary to make a task pass. The explicit host research profile uses ordinary
+  native Codex permissions and fresh discovery context, not filesystem read
+  isolation. Preserve faithful upstream skill bytes and old evidence. Validate
+  changed execution behavior through its actual selected route.
 - Support exploratory development runs from an original work brief, faithful repo
   context and declared provisional criteria/gaps. Use `mapped-acceptance-v1` when
   criteria are ready for a frozen operator acceptance map; keep maps outside solver
@@ -90,7 +92,10 @@ records still name stay put (`storage status` lists them).
   still apply; add controls for consequential gaps or changed behavior. Collection
   scope should accommodate ordinary repository work; judge requested feature scope
   separately from which files can be retained.
-- Run imported code only inside the VM. Runtime/model work is explicitly opt-in;
+- Run imported code only inside the VM. Trusted research can explicitly select
+  `codex-host-research-v1`: native authentication, provider, transport and context
+  management, with fresh HOME/CODEX_HOME. Do not add a proxy, custom catalog or VM
+  qualification prerequisite to that profile. Runtime/model work is explicitly opt-in;
   never hide it in ordinary imports, tests, or setup. Keep credentials on the host.
 - Keep runtime, image, catalog, and execution source stable while a VM is active;
   cleanup/recovery checks those identities too. Preserve the original route until
