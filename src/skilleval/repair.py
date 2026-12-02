@@ -14,6 +14,7 @@ from pydantic import Field, model_validator
 from skilleval import evidence, runner
 from skilleval.contracts import Digest, Identifier, Record
 from skilleval.errors import SkillEvalError
+from skilleval.execution_profiles import CODEX_HOST
 from skilleval.grading import _read_regular
 from skilleval.identity import file_digest
 from skilleval.judge import _run_files
@@ -278,7 +279,7 @@ def collect_repair(task: Path, digest: str, run: Path, destination: Path) -> dic
     receipt, retained, artifacts = _run_files(run, mode="repair")
     if receipt["input_digest"] != spec.input_sha256:
         raise SkillEvalError("repair run used a different input")
-    host_research = receipt.get("execution_profile") == "codex-host-research-v1"
+    host_research = receipt.get("execution_profile") == CODEX_HOST.name
     if (not host_research and not (run / "recovery.json").is_file()) or not _clean_native(
         run.absolute()
     ):

@@ -856,7 +856,7 @@ def run_native(
     from skilleval.judge_profiles import resolve_profile
 
     selected_judge = resolve_profile(judge_profile)
-    if selected_judge.name == "claude-opus":
+    if selected_judge.execution.runner == "claude-host-vm":
         if (
             mode != "judge"
             or type(investigation) is not bool

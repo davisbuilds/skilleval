@@ -4,6 +4,9 @@ Research can use the host-native `codex-host-research-v1` profile or the retaine
 VM route. Both collect writable document outputs. Research questions and
 task-specific acceptance criteria remain separate inputs; selecting a route does
 not establish task quality or skill effectiveness.
+The [execution registry](ARCHITECTURE.md#runtime-and-harness) owns route
+capabilities and the host Codex baseline settings; it does not select a model or
+add qualification requirements.
 
 ## Host-native research
 

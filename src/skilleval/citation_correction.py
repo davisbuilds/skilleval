@@ -54,7 +54,7 @@ def _budget(
 ) -> dict[str, int]:
     native_deadline("judge", timeout_seconds)
     profile = resolve_profile(judge_profile)
-    if profile.name == "claude-opus":
+    if not profile.execution.broker_requests:
         if max_requests is not None:
             raise SkillEvalError(
                 "Claude citation correction provider request limits are unavailable"
@@ -145,7 +145,7 @@ def _correction_packet(
     profile = metadata_profile(evidence._parse_json(context.payloads["packet.json"]))
     metadata = {
         **profile_metadata(profile),
-        **({"provider_requests": "unknown"} if profile.name == "claude-opus" else {}),
+        **({"provider_requests": "unknown"} if not profile.execution.broker_requests else {}),
         "schema_version": 1,
         "kind": "skilleval-citation-correction",
         "original_packet_sha256": context.digest,
@@ -232,7 +232,7 @@ def _without_bounds(value: dict[str, Any]) -> dict[str, Any]:
 def _run_budget(
     receipt: dict[str, Any], budget: dict[str, int], *, judge_profile: str = "codex-sol"
 ) -> None:
-    if judge_profile == "claude-opus":
+    if not resolve_profile(judge_profile).execution.broker_requests:
         timeout = receipt.get("native_timeout_seconds")
         if type(timeout) is not int or not 1 <= timeout <= budget["timeout_seconds"]:
             raise SkillEvalError("citation correction invocation exceeds or lacks declared budget")
