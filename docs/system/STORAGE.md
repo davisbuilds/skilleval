@@ -99,9 +99,11 @@ dependencies. References from `audits/` do not count: receipts are history.
 `retire GROUP/NAME` previews by default. It reports `blocked` (exit 1) while
 another entry references the target, a study lock inside it is held, a VM
 recovery ticket inside it lacks completed cleanup or its runtime HOME still
-exists, or any file or directory in the store could not be read. `--apply` deletes without following links and
-appends one line to `audits/retirements.jsonl` with the entry, class, purpose,
-reason, size, outside prefixes, host and time. A receipt records the deletion;
+exists, or any file or directory in the store could not be read. `--apply` keeps the target's study locks held,
+appends a `retiring` line to `audits/retirements.jsonl` (entry, class, purpose,
+reason, size, outside prefixes, host and time), deletes without following links,
+then appends `retired`, or `partial` if deletion stopped. An unwritable receipt
+file stops retirement before anything is deleted. A receipt records the deletion;
 it cannot restore data.
 
 The reference check reads text, not binary files: a path named only inside an

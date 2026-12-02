@@ -30,6 +30,7 @@ RECEIPTS = "retirements.jsonl"
 LOCK = ".study.lock"
 TICKET = "recovery.json"
 TICKET_BYTES = 1024 * 1024
+SAFE_RMTREE = shutil.rmtree.avoids_symlink_attacks
 NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
 TARGET = re.compile(rf"({'|'.join(ENTRY_GROUPS)})/({NAME})")
 CHUNK_BYTES = 1024 * 1024
@@ -244,7 +245,7 @@ def _unrecovered(ticket: Path) -> bool:
     )
 
 
-def _activity(path: Path) -> tuple[list[str], list[str], list[str]]:
+def _activity(path: Path, holds: list[int]) -> tuple[list[str], list[str], list[str]]:
     held: list[str] = []
     unrecovered: list[str] = []
     unreadable: list[str] = []
@@ -263,9 +264,10 @@ def _activity(path: Path) -> tuple[list[str], list[str], list[str]]:
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            held.append(str(lock.relative_to(path)))
-        finally:
             os.close(descriptor)
+            held.append(str(lock.relative_to(path)))
+        else:
+            holds.append(descriptor)
     return held, unrecovered, unreadable
 
 
@@ -299,9 +301,22 @@ def retire(
         raise SkillEvalError("retirement target does not exist") from None
     if stat.S_ISLNK(info.st_mode):
         raise SkillEvalError("retirement target must not be a symlink")
+    holds: list[int] = []
+    try:
+        return _retire(selected, target, reason.strip(), info, apply, holds)
+    finally:
+        for descriptor in holds:
+            os.close(descriptor)
+
+
+def _retire(
+    selected: Path, target: str, reason: str, info: os.stat_result, apply: bool, holds: list[int]
+) -> dict[str, Any]:
+    path = selected / target
+    directory = stat.S_ISDIR(info.st_mode)
+    running, unrecovered, inside = _activity(path, holds) if directory else ([], [], [])
     status = store_status(selected)
     row = next(item for item in status["entries"] if item["entry"] == target)
-    running, unrecovered, inside = _activity(path) if stat.S_ISDIR(info.st_mode) else ([], [], [])
     unreadable = sorted({*status["unreadable_files"], *(f"{target}/{item}" for item in inside)})
     blocked = bool(row["referenced_by"] or running or unrecovered or unreadable)
     result = {
@@ -310,7 +325,7 @@ def retire(
         "entry": target,
         "class": row["class"],
         "purpose": row["purpose"],
-        "reason": reason.strip(),
+        "reason": reason,
         "files": row["files"],
         "bytes": row["bytes"],
         "referenced_by": row["referenced_by"],
@@ -323,7 +338,7 @@ def retire(
     }
     if blocked or not apply:
         return result
-    if not shutil.rmtree.avoids_symlink_attacks:
+    if not SAFE_RMTREE:
         raise SkillEvalError("this platform cannot delete a tree without following links")
     receipt = {
         key: result[key]
@@ -333,8 +348,9 @@ def retire(
         "host": status["host"],
         "retired_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    _append_receipt(selected, receipt | {"status": "retiring"})
     try:
-        if stat.S_ISDIR(info.st_mode):
+        if directory:
             shutil.rmtree(path)
         else:
             os.unlink(path)

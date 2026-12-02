@@ -125,8 +125,9 @@ def test_retire_apply_deletes_and_appends_receipt(store: Path) -> None:
     result = retire("experiments/study-a", "pilot superseded by v2", apply=True, root=store)
     assert result["status"] == "retired"
     assert not (store / "experiments/study-a").exists()
-    lines = (store / "audits/retirements.jsonl").read_text().splitlines()
-    receipt = json.loads(lines[0])
+    lines = [json.loads(line) for line in (store / "audits/retirements.jsonl").open()]
+    assert [line["status"] for line in lines] == ["retiring", "retired"]
+    receipt = lines[1]
     assert {k: receipt[k] for k in ("entry", "class", "purpose", "reason", "files")} == {
         "entry": "experiments/study-a",
         "class": "study",
@@ -138,7 +139,7 @@ def test_retire_apply_deletes_and_appends_receipt(store: Path) -> None:
     assert receipt["external_prefixes"] == [str(Path.home() / "Dev/.worktrees/old-x")]
     assert retire("images/img-1", "no consumers left", root=store)["status"] == "eligible"
     retire("experiments/scratch-b", "done", apply=True, root=store)
-    assert len((store / "audits/retirements.jsonl").read_text().splitlines()) == 2
+    assert len((store / "audits/retirements.jsonl").read_text().splitlines()) == 4
 
 
 def test_retire_refuses_a_running_study(store: Path) -> None:
@@ -235,3 +236,53 @@ def test_json_escaped_non_ascii_store_paths_are_consumers(tmp_path: Path) -> Non
     )
     assert "\\u00e9" in (root / "experiments/run/report.json").read_text()
     assert entry(store_status(root), "captures/cap-1")["referenced_by"] == ["experiments/run"]
+
+
+def test_study_locks_stay_held_through_deletion(
+    store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = store / "experiments/scratch-b/study/.study.lock"
+    lock.parent.mkdir()
+    lock.touch()
+    observed: list[bool] = []
+    real = store_index.shutil.rmtree
+
+    def contended(path: Path, *args: object, **kwargs: object) -> None:
+        descriptor = os.open(lock, os.O_RDWR)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            observed.append(False)
+        except BlockingIOError:
+            observed.append(True)
+        finally:
+            os.close(descriptor)
+        real(path)
+
+    monkeypatch.setattr(store_index.shutil, "rmtree", contended)
+    assert retire("experiments/scratch-b", "done", apply=True, root=store)["status"] == "retired"
+    assert observed == [True]
+
+
+def test_unwritable_receipts_prevent_deletion(store: Path) -> None:
+    audits = store / "audits"
+    audits.chmod(0o500)
+    try:
+        with pytest.raises(OSError):
+            retire("experiments/scratch-b", "done", apply=True, root=store)
+    finally:
+        audits.chmod(0o700)
+    assert (store / "experiments/scratch-b/log.txt").exists()
+
+
+def test_receipt_records_intent_before_outcome(
+    store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupted(path: Path, *args: object, **kwargs: object) -> None:
+        raise OSError("disk went away")
+
+    monkeypatch.setattr(store_index.shutil, "rmtree", interrupted)
+    with pytest.raises(SkillEvalError, match="partial"):
+        retire("experiments/scratch-b", "done", apply=True, root=store)
+    lines = [json.loads(line) for line in (store / "audits" / "retirements.jsonl").open()]
+    assert [line["status"] for line in lines] == ["retiring", "partial"]
+    assert {line["entry"] for line in lines} == {"experiments/scratch-b"}
