@@ -17,13 +17,25 @@ shipped history. Private provenance stays outside public entries and issues.
 - **Research pilot and judgments:** run the selected reusable-agent-learning
   inquiry through fresh host-native `deep-research` ON/OFF plans. Freeze ordinary
   context and provisional task-specific criteria before looking at outcomes.
-  Existing research judges retain their separate VM/Claude routes; selecting a
-  host-native judge requires explicit packet and tool-policy support, not reuse
-  of task mode. Broader research populations follow this exploratory pilot.
+  Existing research judges retain their separate VM/Claude routes. Broader
+  research populations follow this exploratory pilot.
   Native web actions and model-authored source notes do not provide exact hosted
   page captures or independent semantic reliability. Retain access failures,
   source dates and disagreements. Research-architect commissioning/synthesis and
   interactive inquiry formation are separate later comparisons.
+
+- **Native-host research judge:** when pilot reports need live source
+  verification, add an explicit Codex judge route using native authentication,
+  web search and transport with fresh context. Reuse prepared assessment packets,
+  rubrics, citation validation and recording; keep judge execution separate from
+  task mode and its consumption separate from solver usage. Scope host work to
+  research/report assessment; imported code execution retains the VM boundary.
+  Retain native evidence and source-access failures without recreating a search
+  proxy, broker request tracing or VM qualification prerequisite. Check the
+  invocation and record one representative research assessment before using the
+  route in a comparison. The custom search bridge in
+  [PR #43](https://github.com/davisbuilds/skilleval/pull/43) is superseded by this
+  direction; its retained evidence remains historical development evidence.
 
 - **Cross-provider judgment evidence:** qualify Claude/Opus on representative
   retained packets, inspect disagreements with Sol and preserve native-only
