@@ -301,3 +301,18 @@ def test_large_recovered_tickets_do_not_block_retirement(store: Path) -> None:
     ticket.write_text(json.dumps(record))
     result = retire("experiments/scratch-b", "done", root=store)
     assert (result["status"], result["unrecovered"]) == ("eligible", [])
+
+
+def test_outside_locators_keep_spaces_in_existing_directories(store: Path) -> None:
+    legacy = Path.home() / "Dev/old worktree"
+    (legacy / ".local/runs").mkdir(parents=True)
+    (store / "experiments/scratch-b/plan.json").write_text(
+        json.dumps({"plan": str(legacy / ".local/runs/plan.json")})
+    )
+    (store / "experiments/scratch-b/notes.md").write_text(
+        f"see {Path.home()}/Dev/gone dir is retired\n"
+    )
+    locators = {item["prefix"]: item["exists"] for item in store_status(store)["external_locators"]}
+    assert locators[str(legacy / ".local")] is True
+    assert locators[str(Path.home() / "Dev/gone")] is False
+    assert not any(" is retired" in prefix for prefix in locators)

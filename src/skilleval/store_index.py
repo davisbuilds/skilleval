@@ -34,7 +34,8 @@ NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
 TARGET = re.compile(rf"({'|'.join(ENTRY_GROUPS)})/({NAME})")
 CHUNK_BYTES = 1024 * 1024
 OVERLAP_BYTES = 4096
-COMPONENT = rb"[^/\s\"'`\\,;:()<>\[\]{}|]{1,255}"
+WORD = rb"[^/\s\"'`\\,;:()<>\[\]{}|]{1,128}"
+COMPONENT = WORD + rb"(?: " + WORD + rb"){0,3}"
 
 
 def _store(root: Path | None) -> Path:
@@ -157,6 +158,17 @@ class _Scanner:
                 buffer = buffer[-OVERLAP_BYTES:]
 
 
+def _prefix(locator: str) -> str:
+    candidate = locator
+    while True:
+        if os.path.lexists(candidate):
+            return str(Path(candidate))
+        cut = candidate.rfind(" ")
+        if cut < 0:
+            return str(Path(locator.split(" ", 1)[0]))
+        candidate = candidate[:cut]
+
+
 def _entries(root: Path) -> list[tuple[str, Path]]:
     entries: list[tuple[str, Path]] = []
     for group in ENTRY_GROUPS:
@@ -188,7 +200,7 @@ def store_status(root: Path | None = None) -> dict[str, Any]:
         for target in {*found["stores"], *dependencies} - {label}:
             consumers.setdefault(target, set()).add(label)
         for locator in found["external"]:
-            prefix = str(Path(locator))
+            prefix = _prefix(locator)
             outside.setdefault(prefix, set()).add(label)
         rows[label] = {
             "entry": label,
@@ -199,7 +211,7 @@ def store_status(root: Path | None = None) -> dict[str, Any]:
             "files": found["files"],
             "bytes": found["bytes"],
             "apparent_bytes": found["apparent_bytes"],
-            "external_prefixes": sorted({str(Path(p)) for p in found["external"]}),
+            "external_prefixes": sorted({_prefix(p) for p in found["external"]}),
         }
     for label, row in rows.items():
         row["referenced_by"] = sorted(consumers.get(label, set()))
