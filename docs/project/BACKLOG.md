@@ -14,10 +14,12 @@ shipped history. Private provenance stays outside public entries and issues.
 
 ## Open
 
-- **Representative research inquiry:** select an actual unresolved question for
-  an explicit `deep-research` ON/OFF pilot after qualifying the native search and
-  research-judge route. Freeze ordinary context and task-specific criteria before
-  looking at outcomes; avoid topics answered by the skill's bundled examples.
+- **Research pilot and judgments:** run the selected reusable-agent-learning
+  inquiry through fresh host-native `deep-research` ON/OFF plans. Freeze ordinary
+  context and provisional task-specific criteria before looking at outcomes.
+  Existing research judges retain their separate VM/Claude routes; selecting a
+  host-native judge requires explicit packet and tool-policy support, not reuse
+  of task mode. Broader research populations follow this exploratory pilot.
   Native web actions and model-authored source notes do not provide exact hosted
   page captures or independent semantic reliability. Retain access failures,
   source dates and disagreements. Research-architect commissioning/synthesis and
@@ -51,6 +53,9 @@ shipped history. Private provenance stays outside public entries and issues.
   process-group stop, after the first stop had terminated the leader; the focused
   rerun, ten instrumented repetitions and a subsequent full gate passed. The
   original process-group state was not captured, so the cause remains unconfirmed.
+  It recurred on 2026-12-02 in `test_native_leader_exit_grace_reaps_mcp_owned_client`
+  during an automatic-worker-count gate; its focused rerun passed. The failure
+  again occurred in unchanged shared cleanup code, with no captured group state.
   On recurrence, capture owned group membership and termination state, then test
   whether redundant teardown can be removed safely. Do not suppress signal failures
   or weaken descendant cleanup based on successful reruns or without a causal

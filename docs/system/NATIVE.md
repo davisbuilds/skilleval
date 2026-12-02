@@ -1,6 +1,6 @@
 # Native development workloads
 
-This reference owns the explicit native review, repair and judge procedure. These
+This reference owns the VM native review, repair and judge procedure. These
 runs use a fresh VM, the bounded host inference gateway, and retained evidence. They
 remain development-only: `native qualify` never grants scored admission, and a
 completed native turn does not establish a correct review or calibrated judge.
@@ -20,7 +20,12 @@ Research tasks can opt into [native hosted web search](RESEARCH.md) with
 
 Claude/Opus judges use a separate [subscription-native profile](CLAUDE-JUDGES.md):
 the authenticated client runs on the host and its model-directed commands run
-inside the VM. The Codex procedure below remains the default.
+inside the VM. The Codex procedure below remains the VM route. Host-native
+research has a separate `native research` command and `codex-host-research-v1`
+profile documented in [RESEARCH.md](RESEARCH.md). It uses the installed binary,
+native auth and fresh host context without this route's gateway, catalog, VM
+inputs or qualification. Its host permission and evidence limits must not
+inherit VM isolation claims.
 
 ## Model selection
 

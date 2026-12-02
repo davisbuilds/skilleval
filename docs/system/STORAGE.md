@@ -1,9 +1,9 @@
 # Storage and retention
 
 Run data outlives source branches. An evaluation attempt creates a fresh output
-directory and VM; it does not create a Git worktree. Worktrees are implementation
-checkouts and can be removed after their changes land and their evidence remains
-readable.
+directory and a disposable execution context; it does not create a Git worktree.
+Worktrees are implementation checkouts and can be removed after their changes
+land and their evidence remains readable.
 
 ## Durable locations
 
@@ -122,7 +122,37 @@ privacy/license review; an ignored folder is not ready to publish wholesale.
 
 ## Native rollouts
 
-Future native runs request a persistent thread inside a fresh guest `CODEX_HOME`.
+### Host-native research
+
+The `codex-host-research-v1` profile uses fresh temporary `HOME`, `CODEX_HOME` and
+work directories outside the development workspace, then retains the raw
+`codex exec --json` stream in `events.jsonl`, final text, native persisted session
+files and hash-bound collected files in the run output. It does not use an RPC
+transport or retain a thread-read API transcript. The owner's native auth file
+is linked for Codex refresh, not copied into output or artifact archives. Retain failed and
+partial observations with the attempt.
+
+Native session metadata records the observed history mode, including a paginated
+format when reported. The runner retains persisted files; it does not fetch
+history pages. Retrieval coverage remains unknown, and those files do not
+establish a lossless provider transcript or complete hosted-page content. Missing,
+truncated and unsupported coverage remains unknown. Native rollouts likewise
+reflect the client's persistence policy, including output truncation and any
+unavailable reasoning. Do not claim complete retrieval or hidden reasoning from
+these artifacts.
+
+Temporary execution directories are cleaned separately from retained evidence.
+Fresh context prevents ambient context discovery; it does not establish full
+host read isolation. No VM recovery ticket or VM staging-prune claim applies to
+this profile. Its retained artifact envelope does not establish a host judge
+capability. See [RESEARCH.md](RESEARCH.md) for the native permission boundary.
+Ordinary `artifact collect` accepts the completed host-native cleanup receipt
+without a VM recovery ticket and retains the collected candidate under the same
+task-input and prompt bindings.
+
+### VM runs
+
+VM native runs request a persistent thread inside a fresh guest `CODEX_HOME`.
 They do not use the operator's `~/.codex/sessions`, configuration or history.
 After namespace teardown, the collector retains guest
 `codex-home/sessions/**/*.jsonl` files in `artifacts.tar`; the VM home is then

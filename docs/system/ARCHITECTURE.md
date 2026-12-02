@@ -98,6 +98,15 @@ capture and validate them separately under the
 
 ## Runtime and harness
 
+Trusted research may select `codex-host-research-v1`, which calls native
+`codex exec` directly with its own managed login, provider, web search, transport
+and compaction. A disposable workspace and HOME/CODEX_HOME prevent ambient
+instruction and skill discovery. This profile keeps ordinary native host read
+permissions; it does not claim the VM boundary described below. Native records
+and generated documents use the shared artifact envelope. See
+[RESEARCH.md](RESEARCH.md) for selection and observed-setting limits.
+
+
 The current smolvm adapter is pinned to 1.32.3. It accepts hash-pinned local
 Docker-save archives and explicit Docker Hub OCI digest references. The registry
 restriction avoids this version's automatic packed-machine policy import for
@@ -138,7 +147,7 @@ command-level enforcement.
 with only VM-backed MCP investigation tools. Native login stays with the client;
 no subscription token enters the guest or a custom inference broker. Frozen judge
 profiles bind preparation and recording, and native-only usage remains distinct
-from Codex provider reconciliation. Task-agent execution is unchanged.
+from Codex provider reconciliation. VM task-agent execution remains separate from both host research and Claude judges.
 
 Harness compatibility is separate from execution identity. Stable patch/minor
 Codex releases at or after the adapter baseline within the same major version may

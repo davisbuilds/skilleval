@@ -209,7 +209,9 @@ def parser() -> argparse.ArgumentParser:
             )
             operation.add_argument("--outcomes-sha256", help="Retained selection digest")
         if name == "run":
-            operation.add_argument("--auth-file", type=Path, required=True)
+            operation.add_argument(
+                "--auth-file", type=Path, help="Native auth path; required for VM Codex studies"
+            )
             operation.add_argument(
                 "--development",
                 action="store_true",
@@ -312,6 +314,28 @@ def parser() -> argparse.ArgumentParser:
     )
     native = commands.add_parser("native", help="Explicit native development workloads")
     native_commands = native.add_subparsers(dest="operation", required=True)
+    host_research = native_commands.add_parser(
+        "research", help="Run host-native research with fresh Codex context and native auth"
+    )
+    host_research.add_argument("bundle", type=Path, help="Frozen research input snapshot")
+    host_research.add_argument("--sha256", required=True, help="Expected input manifest digest")
+    host_research.add_argument("--prompt", type=Path, required=True)
+    host_research.add_argument("--codex-binary", type=Path, required=True)
+    host_research.add_argument(
+        "--auth-file", type=Path, help="Existing native auth file (default: owner Codex auth)"
+    )
+    host_research.add_argument("--model", required=True, help="Explicit native Codex model")
+    host_research.add_argument("--effort", default="high")
+    host_research.add_argument("--timeout-seconds", type=int, default=1800)
+    host_research.add_argument("--skill-bundle", type=Path)
+    host_research.add_argument("--skill-sha256")
+    host_research.add_argument("--output", type=Path, required=True)
+    host_research.add_argument(
+        "--no-web-search",
+        dest="web_search",
+        action="store_false",
+        help="Disable native live web search (default: enabled)",
+    )
     native_run = native_commands.add_parser(
         "qualify", help="Run a development review, repair or judge"
     )
@@ -739,6 +763,29 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             _exclusive(args.review_output, render_review(study_report).encode())
         return study_report
     if args.command == "native":
+        if args.operation == "research":
+            from skilleval.codex_runner import run_host_research
+            from skilleval.grading import _read_regular
+
+            if (args.skill_bundle is None) != (args.skill_sha256 is None):
+                raise SkillEvalError(
+                    "research treatment requires both --skill-bundle and --skill-sha256"
+                )
+            return run_host_research(
+                args.bundle,
+                args.output,
+                prompt=_read_regular(args.prompt, 1024 * 1024).decode(),
+                codex_binary=args.codex_binary,
+                auth_file=args.auth_file,
+                arm="available" if args.skill_bundle is not None else "absent",
+                skill_bundle=args.skill_bundle,
+                skill_digest=args.skill_sha256,
+                model=args.model,
+                effort=args.effort,
+                web_search=args.web_search,
+                native_timeout_seconds=args.timeout_seconds,
+                expected_digest=args.sha256,
+            )
         from skilleval.budgets import native_deadline
         from skilleval.gateway import EFFORT, MODEL, native_limits
         from skilleval.grading import _read_regular

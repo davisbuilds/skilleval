@@ -278,8 +278,11 @@ def collect_repair(task: Path, digest: str, run: Path, destination: Path) -> dic
     receipt, retained, artifacts = _run_files(run, mode="repair")
     if receipt["input_digest"] != spec.input_sha256:
         raise SkillEvalError("repair run used a different input")
-    if not (run / "recovery.json").is_file() or not _clean_native(run.absolute()):
-        raise SkillEvalError("repair collection requires completed native VM cleanup")
+    host_research = receipt.get("execution_profile") == "codex-host-research-v1"
+    if (not host_research and not (run / "recovery.json").is_file()) or not _clean_native(
+        run.absolute()
+    ):
+        raise SkillEvalError("repair collection requires completed native cleanup")
     prompts = {spec.prompt.encode()}
     treatment = receipt.get("skill_treatment", {})
     if isinstance(treatment, dict) and isinstance(treatment.get("skill_name"), str):
@@ -303,8 +306,10 @@ def collect_repair(task: Path, digest: str, run: Path, destination: Path) -> dic
         "execution_status": receipt["status"],
         "native_cleanup_complete": receipt.get("cleanup_complete") is True,
         "cleanup_complete": True,
-        "recovery_sha256": file_digest(run / "recovery.json"),
+        "recovery_sha256": None if host_research else file_digest(run / "recovery.json"),
     }
+    if host_research:
+        provenance["execution_profile"] = receipt["execution_profile"]
     return _record(task, digest, spec, files, destination, provenance)
 
 

@@ -8,10 +8,30 @@ agent/stage timings. The full pinned ON skill body appeared in the first request
 and all eleven observed requests. This verifies the capture/integration path;
 it does not establish provider billing accuracy, task correctness or skill benefit.
 
+## Host-native research accounting
+
+The `codex-host-research-v1` profile retains the terminal
+`turn.completed.usage` snapshot from its raw `codex exec --json` stream. Its token
+counts describe the selected native client observation; they are not independently
+reconciled billing measurements. The direct native
+route has no gateway ledger, provider request count or broker request budget.
+Missing request observations remain unknown rather than zero. VM reconciliation
+claims below apply only when that route supplies its provider receipts.
+
+Optional API-equivalent estimates retain the same conditional price semantics.
+A schedule requiring independently observed per-request bounds cannot be
+established from native thread totals alone. Native subscription usage does not
+establish cash cost; hosted search charges and unobserved tier effects remain
+outside the estimate. Judge consumption stays separate.
+
+Host timing measures the native process and enclosing host orchestration. It has
+no guest namespace timer or VM cleanup scope. Preserve recorded scope names and
+missing stages rather than treating host and VM timings as equivalent.
+
 ## Native usage and independent reconciliation
 
 `usage_accounting` normalizes one fresh Codex thread/turn from a single cumulative
-usage snapshot in canonical events. The legacy `codex-exec-json` surface uses its
+usage snapshot in parsed native events. The `codex-exec-json` surface uses its
 terminal `turn.completed.usage` snapshot. The `codex-app-server-jsonrpc-v2` surface
 uses the latest matched-thread `thread/tokenUsage/updated.params.tokenUsage.total`
 before the matched `turn/completed` notification. The app-server adapter places
@@ -41,7 +61,7 @@ It retains the observed Codex identity and leaves binary equivalence unverified.
 The caller supplies canonical events and adapter parse errors; choosing a surface
 does not itself validate a raw RPC transcript or establish adapter correctness.
 
-The native runner supplies the host broker's provider-request receipts as an
+The VM native runner supplies the host broker's provider-request receipts as an
 independent core-total cross-check. Reconciliation checks request identity,
 model, completion, usage fields and arithmetic before comparing summed provider
 input/output/total with the terminal native counts. When supplied, incomplete

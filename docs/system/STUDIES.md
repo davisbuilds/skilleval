@@ -22,7 +22,37 @@ usage against broker receipts and observed the full ON skill body in the first
 provider request. No execution status or efficiency difference establishes task
 quality or skill benefit.
 
-## Freeze and execute
+## Host-native research plans
+
+Schema-6 plans select `"execution_profile": "codex-host-research-v1"` and an
+explicit `codex_binary`. These freeze the installed binary and profile identity
+instead of runtime, image and catalog inputs. Supply the model and effort
+explicitly and select `"web_search": true` for live research. Both arms retain
+the same model, effort, search capability and deadline; the controller freezes
+the selected skill and prompt difference as for VM comparisons.
+
+Host plans initially accept unpackaged tasks in writable-file mode (`repair`)
+for research/document outputs. They reject VM/catalog/admission fields, broker
+request budgets and packaged tasks. Packaged executable tasks keep their VM
+environment-validation contract. Host plans use the existing exploratory
+`legacy-unmapped` acceptance policy and do not acquire grader validity from
+native execution.
+
+`study run --auth-file` is optional for host plans and defaults to the owner's
+native Codex auth. VM Codex plans still require an explicit auth file. Host
+dispatch calls the [host research runner](RESEARCH.md#host-native-research),
+which creates fresh host context for every attempt; it does not run VM preflight.
+Planning records identities without launching Codex or reading credentials.
+Native auth, permission, retrieval-coverage and accounting limits apply to every
+attempt. Reports preserve the execution profile; do not pool host and VM runs as
+if their capability and measurement boundaries were identical.
+
+Versions 1–5 retain their VM routes and serialized meanings. Schema 6 is specific
+to host research; it does not reinterpret an older plan or establish a
+host-native judge. Existing assessment and report-selection workflows remain
+separate from task execution.
+
+## Freeze and execute a VM plan
 
 `schema study-spec` owns the exact input contract. Start from
 `examples/studies/development.template.json`, supplying frozen native task
@@ -37,7 +67,7 @@ arms retain the same selection; use separate studies to compare models. The
 observed Codex version remains in each outcome.
 Duplicate task snapshots are repetitions, not independent task IDs.
 
-Research studies can set `"web_search": true` before preparation. The frozen
+VM research studies can set `"web_search": true` before preparation. The frozen
 capability applies identically to both arms and every attempt; omitted/false
 keeps native search disabled. Dispatch and readback reject a changed capability.
 [RESEARCH.md](RESEARCH.md) owns the native route, evidence visibility and live-web
@@ -171,7 +201,13 @@ separate fresh directories, never overwritten; retries consume the prespecified
 per-cell limit and retain earlier failures. Unpublished temporary reservations
 cannot have launched a VM and are not counted as attempts.
 
-SIGTERM or keyboard interruption stops further dispatch. A crashed controller
+Host research uses native process-group teardown and disposable-context cleanup.
+A completed host cleanup receipt is required to continue; VM recovery commands
+do not apply to that profile. Inspect the recorded context path and owned native
+process after an abrupt controller loss. There is no host-wide descendant-isolation
+or automatic recovery claim.
+
+For VM studies, SIGTERM or keyboard interruption stops further dispatch. A crashed controller
 leaves its attempt unfinished, and resume refuses to silently repeat it. The
 existing native recovery ticket owns VM cleanup. Stop the old controller, recover
 any retained VM, then reconcile:
