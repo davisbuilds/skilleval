@@ -22,6 +22,10 @@ SOURCE = "The URL parsing functions do not perform validation of inputs."
         "good",
         "real-gateway",
         "many-search",
+        "search-capacity-retry",
+        "unforwarded-inference",
+        "other-refusal",
+        "wrong-capacity-status",
         "missing-source",
         "marker-first",
         "missing-native",
@@ -147,6 +151,21 @@ def test_search_source_text_is_retained_in_actual_later_inference_input(
                 handle.receipts.extend(
                     {**handle.receipts[-1], "request_id": number} for number in range(2, 258)
                 )
+            if case in {
+                "search-capacity-retry",
+                "unforwarded-inference",
+                "other-refusal",
+                "wrong-capacity-status",
+            }:
+                handle.receipts.append(
+                    {
+                        "event": "rejected",
+                        "code": "request_limit" if case == "other-refusal" else "concurrency_limit",
+                        "status": 429 if case == "wrong-capacity-status" else 503,
+                    }
+                )
+            if case == "unforwarded-inference":
+                observer(json.dumps({**BODY, "input": [output, marker]}).encode())
             yield handle
 
     monkeypatch.setattr(runner, "broker_scope", broker)
@@ -162,10 +181,10 @@ def test_search_source_text_is_retained_in_actual_later_inference_input(
 
     continuity = inspect_run(tmp_path / "run", local_marker=MARKER)
     assert continuity["source_content_preserved"] is (
-        case in {"good", "real-gateway", "many-search", "wrong-quote"}
+        case in {"good", "real-gateway", "many-search", "search-capacity-retry", "wrong-quote"}
     )
     assert continuity["report_source_excerpt_matched"] is (
-        case in {"good", "real-gateway", "many-search"}
+        case in {"good", "real-gateway", "many-search", "search-capacity-retry"}
     )
     assert continuity["command_types"] == (
         [] if case == "search-failed" else ["open", "search_query"]
@@ -183,6 +202,13 @@ def test_search_source_text_is_retained_in_actual_later_inference_input(
         "usage" not in row for row in report["broker_receipts"] if row["event"] == "search_request"
     )
     assert SOURCE not in json.dumps(continuity)
+    assert continuity.get("tolerated_search_capacity_retries") == (
+        1 if case == "search-capacity-retry" else 0
+    )
+    if case == "search-capacity-retry":
+        from skilleval.web_replay import inspect_opaque_run
+
+        assert not inspect_opaque_run(tmp_path / "run")["completed_forwarding_observed"]
 
 
 def test_prefixed_pretty_printed_code_mode_results_keep_decodable_source_span():

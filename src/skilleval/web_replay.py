@@ -154,7 +154,17 @@ def _read_run(run: Path) -> tuple[dict[str, Any], dict[str, Any], bytes, dict[st
     return receipt, audit, raw, artifacts
 
 
-def _forwarding_complete(receipt: dict[str, Any], audit: dict[str, Any]) -> bool:
+def _search_capacity_retry(row: dict[str, Any]) -> bool:
+    return (
+        row.get("event") == "rejected"
+        and row.get("code") == "concurrency_limit"
+        and row.get("status") == 503
+    )
+
+
+def _forwarding_complete(
+    receipt: dict[str, Any], audit: dict[str, Any], *, allow_search_capacity_retry: bool = False
+) -> bool:
     requests = audit.get("request_observations", [])
     ledger = audit.get("broker_receipts", [])
     forwarded = [row for row in ledger if row.get("event") == "request"]
@@ -171,9 +181,12 @@ def _forwarding_complete(receipt: dict[str, Any], audit: dict[str, Any]) -> bool
             for row in forwarded
         )
         and not any(
-            row.get("event")
-            in {"rejected", "request_observation_failed", "request_observation_limit"}
-            or row.get("outcome") == "refused"
+            (
+                row.get("event")
+                in {"rejected", "request_observation_failed", "request_observation_limit"}
+                or row.get("outcome") == "refused"
+            )
+            and not (allow_search_capacity_retry and _search_capacity_retry(row))
             for row in ledger
         )
     )
@@ -401,7 +414,8 @@ def inspect_run(run: Path, *, local_marker: str | None = None) -> dict[str, Any]
         if len(quote) >= 40
         and any(" ".join(quote.split()) in " ".join(source.split()) for source in preserved)
     ]
-    complete = _forwarding_complete(receipt, audit)
+    complete = _forwarding_complete(receipt, audit, allow_search_capacity_retry=True)
+    capacity_retries = sum(_search_capacity_retry(row) for row in audit.get("broker_receipts", []))
     return {
         "schema_version": 2,
         "source_content_replayed": bool(replayed_matches) and complete,
@@ -411,6 +425,15 @@ def inspect_run(run: Path, *, local_marker: str | None = None) -> dict[str, Any]
         "replayed_matches": replayed_matches[:LIMIT],
         "report_excerpt_identities": [_text_identity(q) for q in quote_matches],
         "completed_forwarding_observed": complete,
+        "search_capacity_retries_observed": capacity_retries,
+        "tolerated_search_capacity_retries": capacity_retries if complete else 0,
+        "forwarding_basis": (
+            "No per-body ledger hash. Every observed inference body must correspond countwise "
+            "to a completed HTTP-200 inference forward, with clean broker/receipt and no "
+            "protocol, context or observation errors. Only concurrency_limit HTTP-503 "
+            "rejections are tolerated under that equality: a rejected inference body would "
+            "produce an unmatched inference observation. Other refusals remain disqualifying."
+        ),
         "specific_local_marker_required": local_marker is not None,
         "successful_search_requests": len(ledger),
         "command_types": sorted({kind for row in ledger for kind in row.get("command_types", [])}),

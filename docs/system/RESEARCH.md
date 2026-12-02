@@ -86,6 +86,17 @@ input before claiming continuity. Earlier hosted action records establish
 queries and page openings, without an exact transcript of supplied passages.
 Opaque sampled-output replay alone does not establish result-text retention.
 
+Source-content readback tolerates only recorded `concurrency_limit` HTTP-503
+admission retries when the native run and broker completed cleanly, every observed
+inference body has a completed HTTP-200 inference forward, and there are no
+protocol, context or observation errors or other refusals. Inference bodies are
+observed before admission, so a rejected inference attempt would break that exact
+count equality. The result exposes observed and tolerated retry counts and this
+countwise basis; no per-body provider-ledger hash is inferred. An extra unforwarded
+inference observation still fails. Legacy opaque-replay readback retains its
+strict rejection policy. This is an offline interpretation of retained evidence,
+without changing runtime behavior or rewriting earlier records.
+
 The judge's source excerpts and notes are model-authored investigation artifacts,
 not authenticated page captures. Citation validation establishes retained-file
 identity and line ranges, not the truth of those notes. Preserve inaccessible
