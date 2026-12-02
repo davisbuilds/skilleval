@@ -13,6 +13,7 @@ from skilleval import codex_host, evidence, runner
 from skilleval.accounting import PriceSchedule, normalize_codex_usage
 from skilleval.budgets import native_deadline
 from skilleval.errors import SkillEvalError
+from skilleval.execution_profiles import CODEX_EFFORTS, CODEX_HOST
 from skilleval.harnesses.codex import parse_codex_jsonl
 from skilleval.identity import file_digest
 from skilleval.lifecycle import LifecycleInterruptedError, interrupt_scope
@@ -39,6 +40,7 @@ def _effective_settings(
         else []
     )
     metadata = [row for row in summary.get("session_metadata", []) if row.get("id") == thread]
+    defaults = CODEX_HOST.host_defaults()
     reasons = []
     if not contexts or not metadata or summary.get("parse_errors"):
         return {"status": "unavailable", "reasons": ["matched native settings evidence incomplete"]}
@@ -50,8 +52,8 @@ def _effective_settings(
             "cwd": str(work),
             "model": model,
             "effort": effort,
-            "approval_policy": "on-request",
-            "approvals_reviewer": "auto_review",
+            "approval_policy": defaults.approval_policy,
+            "approvals_reviewer": defaults.approvals_reviewer,
         }
         if any(settings.get(key) != value for key, value in expected.items()):
             reasons.append("native model, effort, directory or approval settings differ")
@@ -67,7 +69,8 @@ def _effective_settings(
         if (
             permissions.get("type") != "managed"
             or filesystem.get("type") != "restricted"
-            or permissions.get("network") != "enabled"
+            or permissions.get("network")
+            != ("enabled" if defaults.network_access else "restricted")
             or allowed[0] not in writes
             or any(value not in allowed for value in writes)
         ):
@@ -172,7 +175,7 @@ def run_host_research(
         or not isinstance(model, str)
         or not model.strip()
         or model != model.strip()
-        or effort not in {"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
+        or effort not in CODEX_EFFORTS
         or type(web_search) is not bool
         or arm not in {"absent", "available"}
         or (skill_bundle is None) != (skill_digest is None)

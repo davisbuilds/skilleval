@@ -12,33 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from skilleval.errors import SkillEvalError
+from skilleval.execution_profiles import CODEX_EFFORTS, CODEX_HOST
 from skilleval.harnesses.codex import codex_version_identity
 from skilleval.identity import file_digest, object_digest
 
-EXECUTION_PROFILE = "codex-host-research-v1"
-_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-_POLICY = {
-    "execution_profile": EXECUTION_PROFILE,
-    "model": "explicit caller selection",
-    "model_reasoning_effort": "explicit caller selection; default high",
-    "service_tier": "default",
-    "personality": "pragmatic",
-    "approval_policy": "on-request",
-    "approvals_reviewer": "auto_review",
-    "sandbox_mode": "workspace-write",
-    "network_access": True,
-    "web_search": "explicit caller selection: live or disabled",
-    "context": "fresh HOME and CODEX_HOME; managed auth-only symlink",
-    "excluded_features": ["memories", "apps", "plugins", "hooks"],
-    "bundled_skills": False,
-    "ignore_rules": True,
-    "shared_daemon": False,
-    "provider_and_compaction": "native defaults",
-    "path": _PATH,
-}
+EXECUTION_PROFILE = CODEX_HOST.name
 _ROLLOUT = re.compile(r"sessions/\d{4}/\d{2}/\d{2}/rollout-[^/]+\.jsonl\Z")
 _EXECUTION_SOURCES = (
     "codex_host.py",
+    "execution_profiles.py",
     "codex_runner.py",
     "native_process.py",
     "runner.py",
@@ -56,7 +38,7 @@ _EXECUTION_SOURCES = (
 
 def _environment(home: Path, codex_home: Path, temporary: Path) -> dict[str, str]:
     return {
-        "PATH": _PATH,
+        "PATH": CODEX_HOST.host_defaults().path,
         "HOME": str(home),
         "CODEX_HOME": str(codex_home),
         "TMPDIR": str(temporary),
@@ -115,7 +97,7 @@ def host_identity(binary: Path) -> dict[str, Any]:
         "binary_sha256": before,
         "codex_version": version,
         "native_version": native_version,
-        "launch_policy_sha256": object_digest(_POLICY),
+        "launch_policy_sha256": object_digest(CODEX_HOST.host_policy()),
         "execution_sources": {
             name: file_digest(Path(__file__).parent / name) for name in _EXECUTION_SOURCES
         },
@@ -135,15 +117,11 @@ def launch_context(
     web_search: bool = True,
 ) -> tuple[list[str], dict[str, str]]:
     """Prepare fresh context without reading or copying managed credentials."""
+    defaults = CODEX_HOST.host_defaults()
     paths = (binary, work, home, codex_home, auth_path, final_path)
     if any(not path.is_absolute() for path in paths):
         raise SkillEvalError("native Codex host paths must be absolute")
-    if (
-        not isinstance(model, str)
-        or not model
-        or len(model) > 128
-        or effort not in {"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
-    ):
+    if not isinstance(model, str) or not model or len(model) > 128 or effort not in CODEX_EFFORTS:
         raise SkillEvalError("native Codex requires an explicit model and supported effort")
     if type(web_search) is not bool:
         raise SkillEvalError("native Codex web search selection must be boolean")
@@ -167,21 +145,18 @@ def launch_context(
             (
                 f"model = {json.dumps(model)}",
                 f"model_reasoning_effort = {json.dumps(effort)}",
-                'service_tier = "default"',
-                'personality = "pragmatic"',
-                'approval_policy = "on-request"',
-                'approvals_reviewer = "auto_review"',
-                'sandbox_mode = "workspace-write"',
+                f"service_tier = {json.dumps(defaults.service_tier)}",
+                f"personality = {json.dumps(defaults.personality)}",
+                f"approval_policy = {json.dumps(defaults.approval_policy)}",
+                f"approvals_reviewer = {json.dumps(defaults.approvals_reviewer)}",
+                f"sandbox_mode = {json.dumps(defaults.sandbox_mode)}",
                 f'web_search = "{"live" if web_search else "disabled"}"',
                 "[sandbox_workspace_write]",
-                "network_access = true",
+                f"network_access = {json.dumps(defaults.network_access)}",
                 "[skills.bundled]",
-                "enabled = false",
+                f"enabled = {json.dumps(defaults.bundled_skills)}",
                 "[features]",
-                "memories = false",
-                "apps = false",
-                "plugins = false",
-                "hooks = false",
+                *(f"{feature} = false" for feature in defaults.excluded_features),
                 "",
             )
         )
@@ -195,11 +170,11 @@ def launch_context(
         raise SkillEvalError("native Codex fresh context could not be prepared") from error
     return [
         str(resolved),
-        "--no-daemon",
+        *([] if defaults.shared_daemon else ["--no-daemon"]),
         "exec",
         "--json",
         "--approve-for-me",
-        "--ignore-rules",
+        *(["--ignore-rules"] if defaults.ignore_rules else []),
         "--strict-config",
         "--skip-git-repo-check",
         "-C",

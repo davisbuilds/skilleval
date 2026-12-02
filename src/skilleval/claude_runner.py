@@ -23,6 +23,7 @@ from typing import Any
 from skilleval import evidence, native_process
 from skilleval.budgets import native_deadline
 from skilleval.errors import SkillEvalError
+from skilleval.execution_profiles import CLAUDE_VM
 from skilleval.harnesses.claude import CLAUDE_MODEL, claude_version_identity, parse_claude_jsonl
 from skilleval.identity import file_digest
 from skilleval.lifecycle import Lifecycle, LifecycleInterruptedError
@@ -36,7 +37,7 @@ from skilleval.task_transfer import (
     preparation_argv,
 )
 
-PROFILE = "host-claude-subscription-vm-tools-v1"
+PROFILE = CLAUDE_VM.name
 
 
 def _validate_tool_ledger(

@@ -20,7 +20,7 @@ from skilleval.errors import SkillEvalError
 from skilleval.gateway import NATIVE_REQUEST_BACKSTOP
 from skilleval.handoff import HandoffReportSpec, SpecHandoffSpec
 from skilleval.judge import AgenticCalibrationResult, AgenticReviewResult
-from skilleval.judge_profiles import JUDGE_PROFILES
+from skilleval.judge_profiles import JUDGE_PROFILES, resolve_profile
 from skilleval.reliability import ReliabilityObservations, ReliabilitySuite
 from skilleval.repair import RepairSpec
 from skilleval.repair_assessment import (
@@ -793,7 +793,8 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
 
         if (args.mode == "judge") != (args.judge_policy is not None):
             raise SkillEvalError("judge mode requires --judge-policy; task modes omit it")
-        if args.judge == "claude-opus" and args.max_requests != NATIVE_REQUEST_BACKSTOP:
+        execution = resolve_profile(args.judge).execution
+        if not execution.broker_requests and args.max_requests != NATIVE_REQUEST_BACKSTOP:
             raise SkillEvalError(
                 "Claude subscription requests are not broker-counted; use the judge deadline"
             )
@@ -813,7 +814,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             max_artifact_bytes=args.max_artifact_bytes,
             max_artifact_files=args.max_artifact_files,
             limits=native_limits(deadline, max_requests=args.max_requests)
-            if args.judge == "codex-sol"
+            if execution.broker_requests
             else None,
             judge_profile=args.judge,
             claude_binary=args.claude_binary,

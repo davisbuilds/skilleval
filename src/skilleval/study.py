@@ -25,6 +25,12 @@ from skilleval.budgets import LEGACY_STUDY_TIMEOUT_SECONDS, TASK_TIMEOUT_SECONDS
 from skilleval.contracts import Digest, Identifier, Record
 from skilleval.efficiency import efficiency_ledger, pair_efficiency
 from skilleval.errors import SkillEvalError
+from skilleval.execution_profiles import (
+    CODEX_EFFORTS,
+    CODEX_HOST,
+    ExecutionProfile,
+    resolve_execution_profile,
+)
 from skilleval.gateway import EFFORT, MAX_REQUESTS, MODEL, NATIVE_REQUEST_BACKSTOP, native_limits
 from skilleval.grading import _read_regular
 from skilleval.identity import file_digest, object_digest, snapshot_identity
@@ -105,12 +111,16 @@ class StudySpec(Record):
     admission: str | None = None
     admission_sha256: Digest | None = None
 
+    @property
+    def execution(self) -> ExecutionProfile:
+        return resolve_execution_profile(self.execution_profile)
+
     @model_validator(mode="after")
     def distinct_inputs(self) -> StudySpec:
-        if self.execution_profile is not None:
+        if not self.execution.requires_vm:
             if self.codex_binary is None:
                 raise ValueError("host research requires an existing Codex binary")
-            if self.effort not in {"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}:
+            if self.effort not in CODEX_EFFORTS:
                 raise ValueError("unsupported native research effort")
             if any(
                 value is not None
@@ -302,7 +312,7 @@ def _check_inputs(
                     _outside_inputs(spec, Path(reference.path))
                 _outside_inputs(spec, Path(task.acceptance_map))
     _verified_skill(Path(spec.skill_bundle), spec.skill_sha256)
-    if spec.execution_profile is not None:
+    if not spec.execution.requires_vm:
         return None
     assert spec.catalog and spec.image and spec.image_sha256
     if file_digest(Path(spec.catalog)) != (spec.catalog_sha256 or runner.CATALOG_SHA256):
@@ -336,7 +346,7 @@ def prepare_study(spec: StudySpec, destination: Path) -> dict[str, Any]:
             if task.get(key) is not None:
                 task[key] = os.path.abspath(task[key])
     spec = StudySpec.model_validate_json(json.dumps(data))
-    if spec.execution_profile is not None:
+    if not spec.execution.requires_vm:
         from skilleval.codex_runner import host_identity
 
         assert spec.codex_binary is not None
@@ -434,7 +444,7 @@ def _plan(path: Path, expected: str) -> tuple[dict[str, Any], StudySpec]:
     ):
         raise SkillEvalError("legacy study plans cannot select host execution")
     if host and (
-        value.get("execution_profile") != "codex-host-research-v1"
+        value.get("execution_profile") != CODEX_HOST.name
         or data.get("execution_profile") != value["execution_profile"]
         or any(key not in data for key in ("codex_binary", "native_timeout_seconds", "web_search"))
         or any(
@@ -523,7 +533,7 @@ def _dispatch_check(
     if timings is None:
         timings = {}
     started = time.monotonic()
-    if spec.execution_profile is not None:
+    if not spec.execution.requires_vm:
         from skilleval.codex_runner import host_identity
 
         assert spec.codex_binary is not None
@@ -724,7 +734,7 @@ def _terminal(
 def _clean_native(native: Path) -> bool:
     receipt_path = native / "native-run.json"
     receipt = _document(receipt_path) if receipt_path.exists() else {}
-    if receipt.get("execution_profile") == "codex-host-research-v1":
+    if receipt.get("execution_profile") == CODEX_HOST.name:
         context = receipt.get("host_context_path")
         return receipt.get("cleanup_complete") is True and (
             context is None or (isinstance(context, str) and not os.path.lexists(context))
@@ -733,7 +743,7 @@ def _clean_native(native: Path) -> bool:
     if (
         dispatch.exists()
         and _document(dispatch).get("native_expected", {}).get("execution_profile")
-        == "codex-host-research-v1"
+        == CODEX_HOST.name
     ):
         return not native.exists()
     if not (native / "recovery.json").exists():
@@ -946,7 +956,7 @@ def run_study(
                 interrupted = False
                 error = None
                 try:
-                    if spec.execution_profile is not None:
+                    if spec.execution.runner == "codex-host":
                         from skilleval.codex_runner import run_host_research
 
                         assert spec.codex_binary is not None
