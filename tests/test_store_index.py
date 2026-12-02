@@ -2,6 +2,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -316,3 +317,23 @@ def test_outside_locators_keep_spaces_in_existing_directories(store: Path) -> No
     assert locators[str(legacy / ".local")] is True
     assert locators[str(Path.home() / "Dev/gone")] is False
     assert not any(" is retired" in prefix for prefix in locators)
+
+
+def test_outside_locators_decode_escaped_non_ascii_homes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "renée"
+    monkeypatch.setenv("HOME", str(home))
+    root = home / "store"
+    initialize(root)
+    legacy = home / "Dev/légacy dir"
+    (legacy / ".local").mkdir(parents=True)
+    manifest(root / "experiments/run", **{"class": "study", "purpose": "x"})
+    (root / "experiments/run/plan.json").write_text(
+        json.dumps({"plan": str(legacy / ".local/plan.json")}, ensure_ascii=True)
+    )
+    (root / "experiments/run/uri.txt").write_text(
+        "file://" + quote(str(home / "Dev/elsewhere/x.json")) + "\n"
+    )
+    locators = {item["prefix"]: item["exists"] for item in store_status(root)["external_locators"]}
+    assert locators == {str(legacy / ".local"): True, str(home / "Dev/elsewhere/x.json"): False}

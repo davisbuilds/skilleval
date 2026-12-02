@@ -14,10 +14,11 @@ import re
 import shutil
 import socket
 import stat
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from skilleval.errors import SkillEvalError
 from skilleval.evidence import _directory, _parse_json, _read_file
@@ -34,7 +35,7 @@ NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
 TARGET = re.compile(rf"({'|'.join(ENTRY_GROUPS)})/({NAME})")
 CHUNK_BYTES = 1024 * 1024
 OVERLAP_BYTES = 4096
-WORD = rb"[^/\s\"'`\\,;:()<>\[\]{}|]{1,128}"
+WORD = rb"(?:[^/\s\"'`\\,;:()<>\[\]{}|]|\\u[0-9a-fA-F]{4}){1,128}"
 COMPONENT = WORD + rb"(?: " + WORD + rb"){0,3}"
 
 
@@ -80,11 +81,7 @@ def _manifest(path: Path) -> tuple[dict[str, Any] | None, str | None]:
 
 class _Scanner:
     def __init__(self, root: Path) -> None:
-        home = os.fsencode(Path.home())
-        spellings = (os.fsencode(root), quote(str(root)).encode(), json.dumps(str(root))[1:-1])
-        self.roots = tuple(
-            dict.fromkeys(item if isinstance(item, bytes) else item.encode() for item in spellings)
-        )
+        self.roots = _spellings(root)
         self.base = root
         self.store = re.compile(
             rb"(?:"
@@ -95,7 +92,13 @@ class _Scanner:
             + NAME.encode()
             + rb")"
         )
-        self.home = re.compile(re.escape(home) + rb"(?:/" + COMPONENT + rb"){1,3}")
+        self.home = re.compile(
+            rb"(?:"
+            + rb"|".join(re.escape(item) for item in _spellings(Path.home()))
+            + rb")(?:/"
+            + COMPONENT
+            + rb"){1,3}"
+        )
         self.inodes: set[tuple[int, int]] = set()
         self.binary = 0
         self.unreadable: list[str] = []
@@ -158,15 +161,31 @@ class _Scanner:
                 buffer = buffer[-OVERLAP_BYTES:]
 
 
-def _prefix(locator: str) -> str:
+def _spellings(path: Path) -> tuple[bytes, ...]:
+    forms = (os.fsencode(path), quote(str(path)).encode(), json.dumps(str(path))[1:-1].encode())
+    return tuple(dict.fromkeys(forms))
+
+
+def _existing(locator: str) -> str | None:
     candidate = locator
-    while True:
-        if os.path.lexists(candidate):
-            return str(Path(candidate))
+    while not os.path.lexists(candidate):
         cut = candidate.rfind(" ")
         if cut < 0:
-            return str(Path(locator.split(" ", 1)[0]))
+            return None
         candidate = candidate[:cut]
+    return str(Path(candidate))
+
+
+def _prefix(raw: str) -> str:
+    decoded = raw
+    if "\\u" in raw:
+        with suppress(ValueError):
+            decoded = json.loads(f'"{raw}"')
+    unquoted = unquote(decoded)
+    for form in dict.fromkeys((decoded, unquoted, raw)):
+        if found := _existing(form):
+            return found
+    return str(Path(unquoted.split(" ", 1)[0]))
 
 
 def _entries(root: Path) -> list[tuple[str, Path]]:
