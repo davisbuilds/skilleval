@@ -265,14 +265,13 @@ shipped history. Private provenance stays outside public entries and issues.
   captures. Extend supported validation formats and environment profiles only
   when selected task families require them; preserve current source/history and
   expected-exception evidence when doing so.
-- **Evidence archival and legacy relocation:** native rollouts are retained
-  without automatic expiry. Deliberate retirement of whole obsolete cohorts now
-  follows the [storage retirement procedure](../system/STORAGE.md#organization-and-experiment-retirement)
-  (dependency check, compact receipt); audit-aware archive/automatic expiry and
-  backup/restore coverage remain undefined. Older records embed absolute paths
-  and no-follow readers reject symlink aliases. Preserve real legacy evidence directories until
-  a versioned locator scheme can relocate them without rewriting frozen records.
-  Keep opaque reasoning separate from readable summaries in any trajectory audit.
+- **Evidence archival and legacy relocation:** `storage status`/`retire` cover
+  whole-entry retirement; archiving a study's readable records is still a manual
+  step, and the reference check cannot see paths inside binary or compressed
+  files. Older records embed absolute paths and no-follow readers reject symlink
+  aliases, so relocating a legacy directory needs a versioned locator scheme that
+  resolves old paths without rewriting frozen records. Keep opaque reasoning
+  separate from readable summaries in any trajectory audit.
 - **OCI portability:** attest media types/effective image policy before permitting
   registries other than explicit Docker Hub references in the pinned adapter.
 - **General task packages:** protected holdouts, exposure tracking, and

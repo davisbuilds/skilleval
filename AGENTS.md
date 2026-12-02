@@ -21,8 +21,8 @@ TypeScript owns the local results/exception view; the pi adapter is later work.
   paired plans, attempts, reporting, and usage/cost/time semantics.
 - [HANDOFFS.md](docs/system/HANDOFFS.md): exact specification selection, fresh
   vanilla implementation inputs, linked stage consumption and question handling.
-- [STORAGE.md](docs/system/STORAGE.md): durable data roots, native rollouts, staging
-  cleanup, and legacy path preservation.
+- [STORAGE.md](docs/system/STORAGE.md): durable data roots, experiment classes and
+  retirement, native rollouts, staging cleanup, and legacy locations.
 - [RESULTS.md](docs/system/RESULTS.md): attributed synthesis, local browser review,
   evidence excerpts and separate operator answers.
 - [SYNTHESIS.md](docs/system/SYNTHESIS.md): repeatable agent investigation of selected
@@ -53,16 +53,16 @@ release quarantine. The gate never launches VMs, calls models, or reads credenti
 
 Private captures, traces, runtime state, and audit packets
 belong in the private `storage init` data root or another explicit external
-directory. Existing ignored `.local/` evidence remains supported; preserve its
-absolute locators when retiring implementation worktrees.
+directory. Checkout `.local/` is scratch; legacy `.local/` paths that retained
+records still name stay put (`storage status` lists them).
 
 ## Implementation guardrails
 
 - Preserve original evidence. Changed inputs, rubrics, workers, or judgments create
   new generations; never rewrite an earlier result or retroactively qualify it.
-  Explicit retirement of obsolete experiments follows
-  [storage retirement](docs/system/STORAGE.md#organization-and-experiment-retirement):
-  preserve retained dependencies, extract reusable tooling and record what is lost.
+  Retirement follows the [retention policy](docs/system/STORAGE.md#retention-policy):
+  give each experiment a `study` or `scratch` class, extract reusable tooling,
+  and retire whole entries with `storage retire`, stating what is lost.
 - Keep execution validity, task quality, skill exposure/consultation, and usage
   separate. Missing telemetry is unknown. A read is not semantic application;
   authored controls are not holdouts; one pair is not a skill-effect estimate.
