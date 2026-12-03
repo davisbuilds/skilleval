@@ -90,9 +90,9 @@ uv run skilleval review prepare "$experiment_dir/evidence" \
 
 Run data belongs outside source checkouts; the [storage reference](docs/system/STORAGE.md)
 explains locations, experiment classes and retirement, retained native sessions,
-and preview/apply cleanup. Each
-attempt gets a new output directory and disposable execution context, without
-creating a Git worktree.
+and preview/apply cleanup. Use its [closeout routine](docs/system/STORAGE.md#closeout-routine)
+when finishing runs or removing merged worktrees. Each attempt gets a new output
+directory and disposable execution context, without creating a Git worktree.
 
 Inspect the generated review packet and receipt. The original historical report
 is retained separately from the task source; preparation does not run or grade an

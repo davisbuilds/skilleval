@@ -5,6 +5,12 @@ directory and a disposable execution context; it does not create a Git worktree.
 Worktrees are implementation checkouts and can be removed after their changes
 land and their evidence remains readable.
 
+The external store separates evidence lifetime from branch lifetime. Keep unique
+observations and the inputs needed to use them; remove reproducible copies when
+their job is done. Moving clutter out of `.local/` is not itself retention:
+experiments need a purpose and a retirement decision. Cleanup follows dependency
+and evidence value, not age, apparent disk size, or whether a run succeeded.
+
 ## Durable locations
 
 ```sh
@@ -65,20 +71,30 @@ entries the experiment needs beyond the paths its records already name. The
 manifest is operator metadata: editing it changes no record, and admission,
 studies and reports never read it.
 
-1. Durable data lives only in this store. A checkout's `.local/` and everything
-   in an implementation worktree is scratch and leaves with the worktree. Shared
-   pinned inputs belong in `captures/`, `images/` and `tools/`.
+1. Put new durable data in this store. A checkout's `.local/` is for disposable
+   scratch, and implementation worktrees should not own retained evidence.
+   Shared pinned inputs belong in `captures/`, `images/` and `tools/`. Inspect
+   unique untracked/ignored files before removing a checkout, and preserve
+   [referenced legacy paths](#legacy-locations) until their consumers retire.
 2. Retire a whole experiment, never a favorable subset. Failed attempts stay with
    their study until the study goes.
 3. Before retiring, move anything reusable (qualification code, recipes, minimal
    regression fixtures) into the public project without private paths.
-4. Each host keeps its own store and checks it with `storage status`. Nothing is
-   backed up: losing a store means rerunning. Decide on backup before running a
-   study whose results you intend to publish.
+4. Each host keeps its own store and checks it with `storage status`. Skilleval
+   does not configure backup; without an operator-managed backup, losing a store
+   means rerunning. Decide on backup before running a study whose results you
+   intend to publish.
 5. When replay is no longer worth its bytes but the conclusions are, archive:
    keep a compressed copy of the readable records (reports, judgments, audit
    packets) under `audits/`, then retire the entry and say in the reason that
    replay and rejudgment are lost.
+
+Classify evidence by its role. A superseded standalone development control can
+be retired as scratch; an unsuccessful attempt within an ON/OFF comparison stays
+with that study. Keep controls that still support current capability claims or
+explain unresolved limitations. A newer implementation alone does not make their
+observations disposable. Missing classification calls for inspection, not an
+assumption that the entry is scratch.
 
 ### Status and retirement
 
@@ -95,6 +111,8 @@ and `referenced_by`: the other entries whose records name its absolute path
 home-directory paths outside the store that records name, and whether each
 still exists. `issues` flags unindexed or invalid manifests and missing
 dependencies. References from `audits/` do not count: receipts are history.
+The command can return `status: ok` while reporting issues: inspect `issues` and
+`unreadable_files`, not just its exit code.
 
 `retire GROUP/NAME` previews by default. It reports `blocked` (exit 1) while
 another entry references the target, a study lock inside it is held, a VM
@@ -114,11 +132,79 @@ retirement matters. This is deliberate whole-entry retirement, separate from the
 narrow `prune`/`prune-staging` commands below. There is no recursive garbage
 collector or age threshold.
 
+An eligible retirement preview means those mechanical checks passed. It does
+not decide evidence value or supply operator authorization: even a `study` or an
+unindexed entry can be eligible. Apply the policy above within the cleanup scope
+already authorized; preserve uncertain or unrelated entries and report why.
+
 Track reusable machinery, portable task/rubric templates, environment recipes,
 source pins and authored controls in Git. Keep instantiated private settings,
 source captures, native traces, audit answers, generated results, images and
 installed binaries in the data store. A public result release needs its own
 privacy/license review; an ignored folder is not ready to publish wholesale.
+
+## Closeout routine
+
+Use this when finishing a run family, superseding development controls, retiring
+an experiment, or closing out an implementation branch. Reuse a current inventory
+when its relevant inputs have not changed. Cleanup does not require another model
+call or a new qualification run.
+
+1. **Identify the scope.** Confirm the host, checkout, data root and exact targets.
+   Read `storage status` for dependencies and external locators, then inspect
+   relevant readers outside its coverage. Check active controllers, services and
+   open files; store locks alone do not account for every consumer.
+2. **Finish execution cleanup first.** Inspect each affected VM's retained ticket
+   and runtime directory. Incomplete cleanup uses the original route's
+   [recovery procedure](ENVIRONMENT.md#recovery-owns-the-whole-vm), after its
+   controller stops. Keep its runtime, image and control-source revision available
+   until recovery completes. Do not query a retired smolvm HOME: that can recreate
+   state. Host-native execution has its own cleanup receipts, not VM tickets.
+3. **Remove disposable copies.** Preview `storage prune` for per-run image copies
+   and `storage prune-staging` for the explicit run directories below, then apply
+   eligible removals. Keep their receipts and original evidence. Recovering a VM
+   or pruning its staging does not retire shared images or runtime distributions.
+   The runtime's sparse disk templates belong to that pinned distribution, even
+   when no VM is running; inspect its consumers before retiring it as a unit.
+4. **Retire obsolete entries deliberately.** Extract reusable tooling and preserve
+   useful conclusions before previewing and applying `storage retire GROUP/NAME`.
+   Retire dependent entries before their shared inputs, keeping inputs still used
+   elsewhere. For a study, name the whole study being retired and what replay,
+   rejudgment or audit capability is lost. A compressed archive is optional, not
+   a reason to keep duplicate trees indefinitely.
+5. **Close out source checkouts.** Follow the worktree procedure below, then verify
+   target absence and retained evidence readability. Inspect per-target receipts:
+   a batch may have only partially completed. Keep maintenance receipts and any
+   source-recovery archive private under `audits/`; the public docs own reusable
+   reasoning, not a host inventory or deletion diary.
+
+### Worktrees and branches
+
+After a PR merges and its applicable merge-commit checks pass, remove the task's
+implementation worktree and local branch once they have no remaining consumers.
+From outside the target, check its exact path, branch and full commit ID against
+the delivered change, plus dependent work and running processes. Inspect tracked
+edits, untracked files and ignored files; `.gitignore` is not a deletion policy.
+Rebuildable environments and caches can leave with the checkout, but unique
+source, handoffs and evidence need a retained home first.
+
+Check `storage status`'s `external_locators` before removal. A legacy record may
+need only a directory within an old checkout, but that directory must remain at
+its original real path. Do not remove it or replace it with a symlink merely to
+make the worktree list tidy. Retain the checkout if preserving that path safely
+is unresolved.
+
+Closed or superseded PRs are not merged work. Within an authorized retirement,
+preserve any unique commits and dirty/untracked source in a compact private
+archive and verify restoration before deleting the only working copy. Inspect
+ignored files separately; a Git bundle alone does not include them or dirty
+files. Leave unrelated unmerged work alone.
+
+Recheck identity immediately before removal, use Git's worktree/branch operations,
+and verify both filesystem and Git registration afterward. Delete a remote branch
+only within the authorized scope and after checking its current tip and dependent
+PRs. `storage retire` manages store entries; it neither removes Git worktrees nor
+establishes that an arbitrary VM profile is disposable.
 
 ## Native rollouts
 
