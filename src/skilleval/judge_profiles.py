@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from skilleval.errors import SkillEvalError
+from skilleval.execution_profiles import ExecutionProfile, judge_execution
 
 DEFAULT_JUDGE_PROFILE = "codex-sol"
 
@@ -16,6 +17,10 @@ class JudgeProfile:
     effort: str
     harness: str
     display_name: str
+
+    @property
+    def execution(self) -> ExecutionProfile:
+        return judge_execution(self.harness)
 
 
 _PROFILES = {

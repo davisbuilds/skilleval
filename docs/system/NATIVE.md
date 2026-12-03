@@ -1,6 +1,6 @@
 # Native development workloads
 
-This reference owns the explicit native review, repair and judge procedure. These
+This reference owns the VM native review, repair and judge procedure. These
 runs use a fresh VM, the bounded host inference gateway, and retained evidence. They
 remain development-only: `native qualify` never grants scored admission, and a
 completed native turn does not establish a correct review or calibrated judge.
@@ -20,7 +20,28 @@ Research tasks can opt into [native hosted web search](RESEARCH.md) with
 
 Claude/Opus judges use a separate [subscription-native profile](CLAUDE-JUDGES.md):
 the authenticated client runs on the host and its model-directed commands run
-inside the VM. The Codex procedure below remains the default.
+inside the VM. The Codex procedure below remains the VM route. Host-native
+research has a separate `native research` command and `codex-host-research-v1`
+profile documented in [RESEARCH.md](RESEARCH.md). It uses the installed binary,
+native auth and fresh host context without this route's gateway, catalog, VM
+inputs or qualification. Its host permission and evidence limits must not
+inherit VM isolation claims.
+
+## Model selection
+
+Codex tasks default to `gpt-6.1-sol`, `high` reasoning and the original pinned
+catalog. `native qualify --model MODEL --effort EFFORT --catalog-sha256 SHA256`
+selects another entry from the supplied `--catalog`. A custom catalog requires
+its exact digest; preparation does not silently trust whichever bytes are present.
+The selected entry must occur once, declare the effort, and support the existing
+native tool/transport profile. The gateway binds every request to that model and
+effort. Config, receipts and usage accounting retain the same selection.
+
+The supported efforts are `low`, `medium`, `high`, `xhigh` and `max`, subject to
+the selected catalog entry. Catalog acceptance establishes configuration
+compatibility; actual model and tool execution still require observed evidence.
+Judge models remain bound to their prepared judge profiles. A task model override
+cannot silently change the judge used to assess its output.
 
 ## Inputs and boundaries
 
@@ -35,7 +56,7 @@ The ordinary task brief is unchanged. ON still adds the selected skill's native
 text invocation and installed files. App-server uses Codex's native tools and
 skill discovery, but its transport and session source differ from `codex exec`;
 qualification compares actual requests and tool behavior rather than assuming
-byte equivalence. Model and reasoning effort still come from the pinned profile.
+byte equivalence. Model and reasoning effort come from the selected, frozen configuration.
 
 `app-server-rpc.jsonl` retains bytes read from native stdout, and
 `app-server-input.jsonl` retains bytes successfully written to native stdin.

@@ -20,7 +20,7 @@ from skilleval.errors import SkillEvalError
 from skilleval.gateway import NATIVE_REQUEST_BACKSTOP
 from skilleval.handoff import HandoffReportSpec, SpecHandoffSpec
 from skilleval.judge import AgenticCalibrationResult, AgenticReviewResult
-from skilleval.judge_profiles import JUDGE_PROFILES
+from skilleval.judge_profiles import JUDGE_PROFILES, resolve_profile
 from skilleval.reliability import ReliabilityObservations, ReliabilitySuite
 from skilleval.repair import RepairSpec
 from skilleval.repair_assessment import (
@@ -209,7 +209,9 @@ def parser() -> argparse.ArgumentParser:
             )
             operation.add_argument("--outcomes-sha256", help="Retained selection digest")
         if name == "run":
-            operation.add_argument("--auth-file", type=Path, required=True)
+            operation.add_argument(
+                "--auth-file", type=Path, help="Native auth path; required for VM Codex studies"
+            )
             operation.add_argument(
                 "--development",
                 action="store_true",
@@ -280,6 +282,21 @@ def parser() -> argparse.ArgumentParser:
     staging.add_argument(
         "--apply", action="store_true", help="Delete eligible copies; default is dry-run"
     )
+    status = storage_commands.add_parser(
+        "status", help="List store entries, classes, consumers and outside locators"
+    )
+    status.add_argument("--root", type=Path, help="Override SKILLEVAL_DATA_HOME/platform default")
+    retirement = storage_commands.add_parser(
+        "retire", help="Preview or delete one unreferenced store entry with a receipt"
+    )
+    retirement.add_argument("target", help="GROUP/NAME, such as experiments/probe-v1")
+    retirement.add_argument("--reason", required=True, help="Why this entry is no longer kept")
+    retirement.add_argument(
+        "--apply", action="store_true", help="Delete the entry; default is dry-run"
+    )
+    retirement.add_argument(
+        "--root", type=Path, help="Override SKILLEVAL_DATA_HOME/platform default"
+    )
     admission = commands.add_parser("admission", help="Seal or check bounded environment evidence")
     admission_commands = admission.add_subparsers(dest="operation", required=True)
     seal = admission_commands.add_parser("seal")
@@ -297,6 +314,28 @@ def parser() -> argparse.ArgumentParser:
     )
     native = commands.add_parser("native", help="Explicit native development workloads")
     native_commands = native.add_subparsers(dest="operation", required=True)
+    host_research = native_commands.add_parser(
+        "research", help="Run host-native research with fresh Codex context and native auth"
+    )
+    host_research.add_argument("bundle", type=Path, help="Frozen research input snapshot")
+    host_research.add_argument("--sha256", required=True, help="Expected input manifest digest")
+    host_research.add_argument("--prompt", type=Path, required=True)
+    host_research.add_argument("--codex-binary", type=Path, required=True)
+    host_research.add_argument(
+        "--auth-file", type=Path, help="Existing native auth file (default: owner Codex auth)"
+    )
+    host_research.add_argument("--model", required=True, help="Explicit native Codex model")
+    host_research.add_argument("--effort", default="high")
+    host_research.add_argument("--timeout-seconds", type=int, default=1800)
+    host_research.add_argument("--skill-bundle", type=Path)
+    host_research.add_argument("--skill-sha256")
+    host_research.add_argument("--output", type=Path, required=True)
+    host_research.add_argument(
+        "--no-web-search",
+        dest="web_search",
+        action="store_false",
+        help="Disable native live web search (default: enabled)",
+    )
     native_run = native_commands.add_parser(
         "qualify", help="Run a development review, repair or judge"
     )
@@ -310,6 +349,9 @@ def parser() -> argparse.ArgumentParser:
     native_run.add_argument("--image-sha256", required=True)
     native_run.add_argument("--catalog", type=Path, help="Required for Codex")
     native_run.add_argument("--auth-file", type=Path, help="Required for Codex")
+    native_run.add_argument("--model", help="Codex task model (default: gpt-6.1-sol)")
+    native_run.add_argument("--effort", help="Codex task reasoning effort (default: high)")
+    native_run.add_argument("--catalog-sha256", help="Pinned digest for a selected Codex catalog")
     native_run.add_argument("--judge", choices=JUDGE_PROFILES, default="codex-sol")
     native_run.add_argument(
         "--claude-binary", type=Path, help="Existing native Claude Code executable"
@@ -721,14 +763,38 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             _exclusive(args.review_output, render_review(study_report).encode())
         return study_report
     if args.command == "native":
+        if args.operation == "research":
+            from skilleval.codex_runner import run_host_research
+            from skilleval.grading import _read_regular
+
+            if (args.skill_bundle is None) != (args.skill_sha256 is None):
+                raise SkillEvalError(
+                    "research treatment requires both --skill-bundle and --skill-sha256"
+                )
+            return run_host_research(
+                args.bundle,
+                args.output,
+                prompt=_read_regular(args.prompt, 1024 * 1024).decode(),
+                codex_binary=args.codex_binary,
+                auth_file=args.auth_file,
+                arm="available" if args.skill_bundle is not None else "absent",
+                skill_bundle=args.skill_bundle,
+                skill_digest=args.skill_sha256,
+                model=args.model,
+                effort=args.effort,
+                web_search=args.web_search,
+                native_timeout_seconds=args.timeout_seconds,
+                expected_digest=args.sha256,
+            )
         from skilleval.budgets import native_deadline
-        from skilleval.gateway import native_limits
+        from skilleval.gateway import EFFORT, MODEL, native_limits
         from skilleval.grading import _read_regular
         from skilleval.runner import run_native
 
         if (args.mode == "judge") != (args.judge_policy is not None):
             raise SkillEvalError("judge mode requires --judge-policy; task modes omit it")
-        if args.judge == "claude-opus" and args.max_requests != NATIVE_REQUEST_BACKSTOP:
+        execution = resolve_profile(args.judge).execution
+        if not execution.broker_requests and args.max_requests != NATIVE_REQUEST_BACKSTOP:
             raise SkillEvalError(
                 "Claude subscription requests are not broker-counted; use the judge deadline"
             )
@@ -748,7 +814,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             max_artifact_bytes=args.max_artifact_bytes,
             max_artifact_files=args.max_artifact_files,
             limits=native_limits(deadline, max_requests=args.max_requests)
-            if args.judge == "codex-sol"
+            if execution.broker_requests
             else None,
             judge_profile=args.judge,
             claude_binary=args.claude_binary,
@@ -756,6 +822,9 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             skill_digest=args.skill_sha256,
             investigation=None if args.mode != "judge" else args.judge_policy == "investigative",
             web_search=args.web_search,
+            model=args.model if args.model is not None else MODEL,
+            effort=args.effort if args.effort is not None else EFFORT,
+            catalog_sha256=args.catalog_sha256,
         )
     if args.command == "judge":
         from skilleval.judge import (
@@ -900,6 +969,14 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             return initialize(args.root)
         if args.operation == "path":
             return storage_path(args.group, args.name, root=args.root)
+        if args.operation == "status":
+            from skilleval.store_index import store_status
+
+            return store_status(args.root)
+        if args.operation == "retire":
+            from skilleval.store_index import retire
+
+            return retire(args.target, args.reason, apply=args.apply, root=args.root)
         if args.operation == "prune":
             return prune_images(args.directories, apply=args.apply)
         return prune_staging_runs(args.directories, apply=args.apply)
@@ -944,7 +1021,7 @@ def main(argv: list[str] | None = None) -> int:
     return (
         1
         if result.get("status")
-        in ("failed", "incomplete", "error", "partial", "timed-out", "invalid-scope")
+        in ("failed", "incomplete", "error", "partial", "timed-out", "invalid-scope", "blocked")
         or result.get("accepted_by_checks") is False
         else 0
     )

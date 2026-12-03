@@ -25,6 +25,12 @@ from skilleval.budgets import LEGACY_STUDY_TIMEOUT_SECONDS, TASK_TIMEOUT_SECONDS
 from skilleval.contracts import Digest, Identifier, Record
 from skilleval.efficiency import efficiency_ledger, pair_efficiency
 from skilleval.errors import SkillEvalError
+from skilleval.execution_profiles import (
+    CODEX_EFFORTS,
+    CODEX_HOST,
+    ExecutionProfile,
+    resolve_execution_profile,
+)
 from skilleval.gateway import EFFORT, MAX_REQUESTS, MODEL, NATIVE_REQUEST_BACKSTOP, native_limits
 from skilleval.grading import _read_regular
 from skilleval.identity import file_digest, object_digest, snapshot_identity
@@ -69,10 +75,19 @@ class StudySpec(Record):
     tasks: tuple[StudyTask, ...] = Field(min_length=1, max_length=100)
     skill_bundle: str = Field(min_length=1)
     skill_sha256: Digest
-    runtime: str = Field(min_length=1)
-    image: str = Field(min_length=1)
-    image_sha256: Digest
-    catalog: str = Field(min_length=1)
+    execution_profile: Literal["codex-host-research-v1"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    codex_binary: str | None = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
+    runtime: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
+    image: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
+    image_sha256: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
+    catalog: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
+    model: str = Field(default=MODEL, min_length=1)
+    effort: str = Field(default=EFFORT, min_length=1)
+    catalog_sha256: Digest | None = None
     repetitions: int = Field(default=1, ge=1, le=100)
     order_seed: int = Field(ge=0)
     web_search: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -80,7 +95,14 @@ class StudySpec(Record):
     price_schedule: PriceSchedule | None = None
     max_attempts_per_cell: int = Field(default=1, ge=1, le=5)
     native_timeout_seconds: int = Field(default=TASK_TIMEOUT_SECONDS, ge=1, le=TASK_TIMEOUT_SECONDS)
-    max_requests_per_attempt: int = Field(default=NATIVE_REQUEST_BACKSTOP, ge=1, le=MAX_REQUESTS)
+    max_requests_per_attempt: int | None = Field(
+        default_factory=lambda values: (
+            None if values.get("execution_profile") is not None else NATIVE_REQUEST_BACKSTOP
+        ),
+        ge=1,
+        le=MAX_REQUESTS,
+        exclude_if=lambda value: value is None,
+    )
     assessment_policy: Literal["unassessed"] = "unassessed"
     primary_attempt_policy: Literal["first-attempt"] = "first-attempt"
     acceptance_policy: Literal["legacy-unmapped", "mapped-acceptance-v1"] = Field(
@@ -89,8 +111,48 @@ class StudySpec(Record):
     admission: str | None = None
     admission_sha256: Digest | None = None
 
+    @property
+    def execution(self) -> ExecutionProfile:
+        return resolve_execution_profile(self.execution_profile)
+
     @model_validator(mode="after")
     def distinct_inputs(self) -> StudySpec:
+        if not self.execution.requires_vm:
+            if self.codex_binary is None:
+                raise ValueError("host research requires an existing Codex binary")
+            if self.effort not in CODEX_EFFORTS:
+                raise ValueError("unsupported native research effort")
+            if any(
+                value is not None
+                for value in (
+                    self.runtime,
+                    self.image,
+                    self.image_sha256,
+                    self.catalog,
+                    self.catalog_sha256,
+                    self.admission,
+                    self.admission_sha256,
+                )
+            ):
+                raise ValueError("host research does not use VM, catalog or admission inputs")
+            if self.max_requests_per_attempt is not None:
+                raise ValueError("host research has no broker request budget")
+            if any(task.mode != "repair" or task.package is not None for task in self.tasks):
+                raise ValueError("host research requires unpackaged document-output snapshots")
+        elif (
+            any(
+                value is None
+                for value in (
+                    self.runtime,
+                    self.image,
+                    self.image_sha256,
+                    self.catalog,
+                    self.max_requests_per_attempt,
+                )
+            )
+            or self.codex_binary is not None
+        ):
+            raise ValueError("VM studies require runtime, image, catalog and request budget")
         mapped = self.acceptance_policy == "mapped-acceptance-v1"
         if mapped and any(
             task.mode != "repair" or task.package is None or task.acceptance_map is None
@@ -99,7 +161,7 @@ class StudySpec(Record):
             raise ValueError("mapped acceptance requires every task to be a packaged mapped repair")
         if not mapped and any(task.acceptance_map is not None for task in self.tasks):
             raise ValueError("acceptance maps require the mapped acceptance policy")
-        if self.price_schedule is not None and self.price_schedule.model != MODEL:
+        if self.price_schedule is not None and self.price_schedule.model != self.model:
             raise ValueError("price schedule must cover the study model")
         if len({task.task_id for task in self.tasks}) != len(self.tasks):
             raise ValueError("task IDs must be unique")
@@ -107,6 +169,12 @@ class StudySpec(Record):
             raise ValueError("duplicate task inputs belong in repetitions, not independent tasks")
         if (self.admission is None) != (self.admission_sha256 is None):
             raise ValueError("admission requires its independently retained digest")
+        if self.admission is not None and (
+            self.model != MODEL
+            or self.effort != EFFORT
+            or self.catalog_sha256 not in {None, runner.CATALOG_SHA256}
+        ):
+            raise ValueError("admission does not cover a custom study model selection")
         if len(self.tasks) * self.repetitions * 2 * self.max_attempts_per_cell > 1000:
             raise ValueError("development study exceeds 1000 reserved attempts")
         return self
@@ -185,7 +253,7 @@ def _check_inputs(
     *,
     identity: dict[str, Any] | None = None,
     readiness: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     for task in spec.tasks:
         manifest = evidence.verify(Path(task.input_bundle), task.input_sha256)
         if manifest["kind"] != "snapshot":
@@ -211,6 +279,7 @@ def _check_inputs(
                 raise SkillEvalError("native study requires solver-isolated-v1 task validation")
             artifact = load_task(Path(package.task), package.task_sha256)
             if identity is None:
+                assert spec.runtime is not None
                 identity = snapshot_identity(spec.runtime)
             if (
                 task.mode != "repair"
@@ -243,43 +312,74 @@ def _check_inputs(
                     _outside_inputs(spec, Path(reference.path))
                 _outside_inputs(spec, Path(task.acceptance_map))
     _verified_skill(Path(spec.skill_bundle), spec.skill_sha256)
-    if file_digest(Path(spec.catalog)) != runner.CATALOG_SHA256:
+    if not spec.execution.requires_vm:
+        return None
+    assert spec.catalog and spec.image and spec.image_sha256
+    if file_digest(Path(spec.catalog)) != (spec.catalog_sha256 or runner.CATALOG_SHA256):
         raise SkillEvalError("study model catalog differs from pinned native route")
+    if (spec.model, spec.effort, spec.catalog_sha256 or runner.CATALOG_SHA256) != (
+        MODEL,
+        EFFORT,
+        runner.CATALOG_SHA256,
+    ):
+        from skilleval.model_selection import validate_selection
+
+        validate_selection(Path(spec.catalog), spec.model, spec.effort)
     return _image_archive(Path(spec.image), spec.image_sha256)
 
 
 def prepare_study(spec: StudySpec, destination: Path) -> dict[str, Any]:
     """Freeze inputs, explicit budgets and expanded order without launching work."""
     data = spec.model_dump(mode="json")
-    for key in ("skill_bundle", "runtime", "image", "catalog", "admission"):
-        if data[key] is not None:
+    if spec.execution_profile is None:
+        data["catalog_sha256"] = spec.catalog_sha256 or runner.CATALOG_SHA256
+    else:
+        data.pop("catalog_sha256", None)
+    for key in ("skill_bundle", "runtime", "image", "catalog", "admission", "codex_binary"):
+        if data.get(key) is not None:
             data[key] = os.path.abspath(data[key])
+    if data.get("codex_binary") is not None:
+        data["codex_binary"] = str(Path(data["codex_binary"]).resolve(strict=True))
     for task in data["tasks"]:
         task["input_bundle"] = os.path.abspath(task["input_bundle"])
         for key in ("package", "environment_validation", "acceptance_map"):
             if task.get(key) is not None:
                 task[key] = os.path.abspath(task[key])
     spec = StudySpec.model_validate_json(json.dumps(data))
-    identity = snapshot_identity(spec.runtime)
+    if not spec.execution.requires_vm:
+        from skilleval.codex_runner import host_identity
+
+        assert spec.codex_binary is not None
+        identity = host_identity(Path(spec.codex_binary))
+    else:
+        assert spec.runtime is not None
+        identity = snapshot_identity(spec.runtime)
     readiness: dict[str, Any] = {}
     image = _check_inputs(spec, identity=identity, readiness=readiness)
     destination = Path(os.path.abspath(destination))
     _outside_inputs(spec, destination)
     skill_manifest, _ = _verified_skill(Path(spec.skill_bundle), spec.skill_sha256)
     skill_name = skill_manifest["meta"]["skill_name"]
+    frozen_spec = spec.model_dump(mode="json")
+    if spec.execution_profile is not None:
+        frozen_spec.pop("catalog_sha256", None)
+        frozen_spec["web_search"] = spec.web_search
     value: dict[str, Any] = {
-        "schema_version": 4,
+        "schema_version": 6 if spec.execution_profile is not None else 5,
         "kind": "skilleval-study-plan",
-        "spec": spec.model_dump(mode="json"),
+        "spec": frozen_spec,
         "acceptance_policy": spec.acceptance_policy,
-        "model": MODEL,
-        "effort": EFFORT,
+        "model": spec.model,
+        "effort": spec.effort,
         "identity": identity,
-        "image": image,
         "assignments": _matrix(spec),
         "skill_name": skill_name,
         "invocations": _invocations(spec, skill_name),
     }
+    if spec.execution_profile is not None:
+        value["execution_profile"] = spec.execution_profile
+    else:
+        value.update(catalog_sha256=spec.catalog_sha256, image=image)
     if readiness:
         value["environment_readiness"] = readiness
     digest = _new(destination, value)
@@ -289,17 +389,30 @@ def prepare_study(spec: StudySpec, destination: Path) -> dict[str, Any]:
         "plan": str(destination),
         "sha256": digest,
         "scope": spec.scope,
+        "model": spec.model,
+        "effort": spec.effort,
+        **(
+            {"execution_profile": spec.execution_profile}
+            if spec.execution_profile is not None
+            else {"catalog_sha256": spec.catalog_sha256}
+        ),
         "cells": cells,
         "reserved_attempts": cells * spec.max_attempts_per_cell,
         "maximum_provider_requests": cells
         * spec.max_attempts_per_cell
-        * spec.max_requests_per_attempt,
+        * spec.max_requests_per_attempt
+        if spec.max_requests_per_attempt is not None
+        else None,
     }
 
 
 def _outside_inputs(spec: StudySpec, target: Path) -> None:
     roots = [Path(task.input_bundle) for task in spec.tasks]
-    roots += [Path(spec.skill_bundle), Path(spec.runtime).parent]
+    roots += [Path(spec.skill_bundle)]
+    if spec.runtime is not None:
+        roots.append(Path(spec.runtime).parent)
+    if spec.codex_binary is not None:
+        roots.append(Path(spec.codex_binary))
     if any(
         target.resolve() == root.resolve() or target.resolve().is_relative_to(root.resolve())
         for root in roots
@@ -319,9 +432,50 @@ def _plan(path: Path, expected: str) -> tuple[dict[str, Any], StudySpec]:
         2,
         3,
         4,
+        5,
+        6,
     }:
         raise SkillEvalError("unsupported study plan")
     data = dict(value["spec"])
+    host = value["schema_version"] == 6
+    if not host and any(
+        key in value or key in data
+        for key in ("execution_profile", "codex_binary", "host_identity")
+    ):
+        raise SkillEvalError("legacy study plans cannot select host execution")
+    if host and (
+        value.get("execution_profile") != CODEX_HOST.name
+        or data.get("execution_profile") != value["execution_profile"]
+        or any(key not in data for key in ("codex_binary", "native_timeout_seconds", "web_search"))
+        or any(
+            key in data or key in value
+            for key in (
+                "runtime",
+                "image",
+                "image_sha256",
+                "catalog",
+                "catalog_sha256",
+                "max_requests_per_attempt",
+            )
+        )
+        or not isinstance(value.get("identity"), dict)
+        or value["identity"].get("execution_profile") != value["execution_profile"]
+        or value["identity"].get("codex_binary") != data.get("codex_binary")
+    ):
+        raise SkillEvalError("host study plan has invalid execution bindings")
+    if value["schema_version"] < 5:
+        if (
+            any(key in data for key in ("model", "effort", "catalog_sha256"))
+            or "catalog_sha256" in value
+        ):
+            raise SkillEvalError("legacy study plans cannot change the native model contract")
+    elif any(
+        key not in data or key not in value
+        for key in (("model", "effort") if host else ("model", "effort", "catalog_sha256"))
+    ):
+        raise SkillEvalError("new study plans must freeze the native model selection")
+    elif not host and data["catalog_sha256"] is None:
+        raise SkillEvalError("new study plans must freeze the catalog digest")
     if value["schema_version"] < 4 and (
         any(
             key in value or key in data
@@ -337,7 +491,8 @@ def _plan(path: Path, expected: str) -> tuple[dict[str, Any], StudySpec]:
     data.setdefault("native_timeout_seconds", LEGACY_STUDY_TIMEOUT_SECONDS)
     # WHY: All retained schemas historically interpreted an omitted request cap as
     # 32. New preparation always freezes the current default explicitly.
-    data.setdefault("max_requests_per_attempt", 32)
+    if not host:
+        data.setdefault("max_requests_per_attempt", 32)
     if value["schema_version"] == 1:
         if "invocation_policy" in data or "price_schedule" in data:
             raise SkillEvalError("legacy plans cannot declare new treatment or pricing policies")
@@ -349,17 +504,21 @@ def _plan(path: Path, expected: str) -> tuple[dict[str, Any], StudySpec]:
     if value["schema_version"] >= 3 and any("mode" not in task for task in data["tasks"]):
         raise SkillEvalError("new study plans must freeze task modes")
     spec = StudySpec.model_validate_json(json.dumps(data))
-    if value["schema_version"] == 4 and value.get("acceptance_policy") != spec.acceptance_policy:
+    if value["schema_version"] >= 4 and value.get("acceptance_policy") != spec.acceptance_policy:
         raise SkillEvalError("frozen acceptance policy differs from study specification")
     if value["schema_version"] >= 2 and value.get("invocations") != _invocations(
         spec, value.get("skill_name", "")
     ):
         raise SkillEvalError("frozen invocation prompts differ from treatment policy")
     if value["assignments"] != _matrix(spec) or (value["model"], value["effort"]) != (
-        MODEL,
-        EFFORT,
+        spec.model,
+        spec.effort,
     ):
         raise SkillEvalError("study matrix or native model contract differs")
+    if value["schema_version"] < 5 and (value["model"], value["effort"]) != (MODEL, EFFORT):
+        raise SkillEvalError("legacy study plans cannot change the native model contract")
+    if value["schema_version"] == 5 and value["catalog_sha256"] != spec.catalog_sha256:
+        raise SkillEvalError("frozen catalog digest differs from study specification")
     return value, spec
 
 
@@ -374,7 +533,14 @@ def _dispatch_check(
     if timings is None:
         timings = {}
     started = time.monotonic()
-    identity = snapshot_identity(spec.runtime)
+    if not spec.execution.requires_vm:
+        from skilleval.codex_runner import host_identity
+
+        assert spec.codex_binary is not None
+        identity = host_identity(Path(spec.codex_binary))
+    else:
+        assert spec.runtime is not None
+        identity = snapshot_identity(spec.runtime)
     timings["identity"] = time.monotonic() - started
     if identity != plan["identity"]:
         raise SkillEvalError("study inputs or execution identity changed; prepare a new plan")
@@ -384,7 +550,7 @@ def _dispatch_check(
     if readiness != plan.get("environment_readiness", {}):
         raise SkillEvalError("study environment readiness selection differs from frozen plan")
     timings["inputs"] = time.monotonic() - inputs_started
-    if image != plan["image"]:
+    if image != plan.get("image"):
         raise SkillEvalError("study inputs or execution identity changed; prepare a new plan")
     if plan["schema_version"] >= 2:
         manifest, _ = _verified_skill(Path(spec.skill_bundle), spec.skill_sha256)
@@ -394,6 +560,7 @@ def _dispatch_check(
         timings["total"] = time.monotonic() - started
         return None
     assert spec.admission_sha256 is not None
+    assert spec.catalog is not None
     admission_started = time.monotonic()
     checked = check_admission(Path(spec.admission), spec.admission_sha256)
     seal = _document(Path(spec.admission))
@@ -478,7 +645,49 @@ def _checked_dispatch(
         raise SkillEvalError("dispatch acceptance metadata differs from frozen study plan")
     if dispatch.get("native_expected", {}).get("web_search", False) is not spec.web_search:
         raise SkillEvalError("dispatch web search policy differs from frozen study plan")
+    if plan["schema_version"] == 6:
+        if dispatch.get("native_expected") != _native_expected(plan, spec, task, cell):
+            raise SkillEvalError("dispatch host execution differs from frozen study plan")
+    elif plan["schema_version"] >= 5:
+        expected = dispatch.get("native_expected", {})
+        if any(
+            expected.get(key) != getattr(spec, key) for key in ("model", "effort", "catalog_sha256")
+        ):
+            raise SkillEvalError("dispatch model selection differs from frozen study plan")
     return dispatch
+
+
+def _native_expected(
+    plan: dict[str, Any], spec: StudySpec, task: StudyTask, cell: dict[str, Any]
+) -> dict[str, Any]:
+    prompt = (
+        plan["invocations"][task.task_id][cell["arm"]]
+        if plan["schema_version"] >= 2
+        else task.prompt
+    )
+    expected = {
+        "mode": task.mode,
+        "input_digest": task.input_sha256,
+        "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+        "model": spec.model,
+        "effort": spec.effort,
+        "native_timeout_seconds": spec.native_timeout_seconds,
+        "identity_sha256": object_digest(plan["identity"]),
+        "skill_sha256": spec.skill_sha256 if cell["arm"] == "available" else None,
+    }
+    if spec.execution_profile is not None:
+        expected.update(
+            execution_profile=spec.execution_profile,
+            host_identity=plan["identity"],
+            web_search=spec.web_search,
+        )
+    else:
+        expected["image"] = plan["image"]
+        if plan["schema_version"] >= 5:
+            expected["catalog_sha256"] = spec.catalog_sha256
+        if spec.web_search:
+            expected["web_search"] = True
+    return expected
 
 
 def _terminal(
@@ -491,7 +700,9 @@ def _terminal(
     _checked_dispatch(path, plan_sha, cell, plan, spec)
     if not (path / "outcome.json").exists():
         raise SkillEvalError(
-            "unfinished attempt; stop its controller, recover its VM, then reconcile"
+            "unfinished attempt; stop its controller and inspect host cleanup before reconciling"
+            if spec.execution_profile is not None
+            else "unfinished attempt; stop its controller, recover its VM, then reconcile"
         )
     outcome = _document(path / "outcome.json")
     if outcome.get("dispatch_sha256") != file_digest(path / "dispatch.json"):
@@ -521,6 +732,20 @@ def _terminal(
 
 
 def _clean_native(native: Path) -> bool:
+    receipt_path = native / "native-run.json"
+    receipt = _document(receipt_path) if receipt_path.exists() else {}
+    if receipt.get("execution_profile") == CODEX_HOST.name:
+        context = receipt.get("host_context_path")
+        return receipt.get("cleanup_complete") is True and (
+            context is None or (isinstance(context, str) and not os.path.lexists(context))
+        )
+    dispatch = native.parent / "dispatch.json"
+    if (
+        dispatch.exists()
+        and _document(dispatch).get("native_expected", {}).get("execution_profile")
+        == CODEX_HOST.name
+    ):
+        return not native.exists()
     if not (native / "recovery.json").exists():
         # WHY: The native runner durably registers before the first VM mutation.
         return True
@@ -549,19 +774,27 @@ def _summary_fields(report: dict[str, Any]) -> dict[str, Any]:
         "harness_identity": report.get("codex_identity"),
         **{
             key: report[key]
-            for key in ("usage_accounting", "timings", "request_budget", "web_search")
+            for key in (
+                "usage_accounting",
+                "timings",
+                "request_budget",
+                "web_search",
+                "execution_profile",
+            )
             if key in report
         },
     }
 
 
 def _cost(path: Path, report: dict[str, Any] | None) -> dict[str, Any]:
-    schedule = _document(path / "dispatch.json").get("price_schedule")
-    usage = (report or {}).get("usage_accounting", {"model": MODEL, "status": "unknown"})
+    dispatch = _document(path / "dispatch.json")
+    schedule = dispatch.get("price_schedule")
+    model = dispatch["native_expected"]["model"]
+    usage = (report or {}).get("usage_accounting", {"model": model, "status": "unknown"})
     return estimate_api_equivalent_cost(
         usage,
         PriceSchedule.model_validate_json(json.dumps(schedule)) if schedule is not None else None,
-        model=MODEL,
+        model=model,
     )
 
 
@@ -644,7 +877,7 @@ def run_study(
     expected_sha256: str,
     output: Path,
     *,
-    auth_file: Path,
+    auth_file: Path | None = None,
     development: bool = False,
 ) -> dict[str, Any]:
     if not development:
@@ -674,7 +907,9 @@ def run_study(
             previous = [_terminal(path, expected_sha256, cell, plan, spec) for path in attempts]
             if any(not value["cleanup_complete"] for value in previous):
                 raise SkillEvalError(
-                    "incomplete VM cleanup; recover and reconcile before continuing"
+                    "incomplete host cleanup; inspect retained native process evidence"
+                    if spec.execution_profile is not None
+                    else "incomplete VM cleanup; recover and reconcile before continuing"
                 )
             if any(value["status"] == "completed" for value in previous):
                 continue
@@ -690,18 +925,7 @@ def run_study(
                     else task.prompt
                 )
                 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                expected = {
-                    "mode": task.mode,
-                    "input_digest": task.input_sha256,
-                    "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
-                    "model": MODEL,
-                    "effort": EFFORT,
-                    "image": plan["image"],
-                    "native_timeout_seconds": spec.native_timeout_seconds,
-                    "identity_sha256": object_digest(plan["identity"]),
-                    "skill_sha256": spec.skill_sha256 if cell["arm"] == "available" else None,
-                    **({"web_search": True} if spec.web_search else {}),
-                }
+                expected = _native_expected(plan, spec, task, cell)
                 with (
                     evidence._directory(path.parent),
                     tempfile.TemporaryDirectory(prefix=".pending-", dir=path.parent) as temporary,
@@ -732,28 +956,57 @@ def run_study(
                 interrupted = False
                 error = None
                 try:
-                    report = runner.run_native(
-                        Path(task.input_bundle),
-                        task.input_sha256,
-                        prompt,
-                        path / "native",
-                        runtime=Path(spec.runtime),
-                        image=Path(spec.image),
-                        image_sha256=spec.image_sha256,
-                        catalog=Path(spec.catalog),
-                        auth_file=auth_file,
-                        mode=task.mode,
-                        native_timeout_seconds=spec.native_timeout_seconds,
-                        limits=native_limits(
-                            spec.native_timeout_seconds,
-                            max_requests=spec.max_requests_per_attempt,
-                        ),
-                        skill_bundle=Path(spec.skill_bundle)
-                        if cell["arm"] == "available"
-                        else None,
-                        skill_digest=spec.skill_sha256 if cell["arm"] == "available" else None,
-                        web_search=spec.web_search,
-                    )
+                    if spec.execution.runner == "codex-host":
+                        from skilleval.codex_runner import run_host_research
+
+                        assert spec.codex_binary is not None
+                        report = run_host_research(
+                            Path(task.input_bundle),
+                            path / "native",
+                            prompt=prompt,
+                            codex_binary=Path(spec.codex_binary),
+                            auth_file=auth_file,
+                            arm=cell["arm"],
+                            skill_bundle=Path(spec.skill_bundle)
+                            if cell["arm"] == "available"
+                            else None,
+                            skill_digest=spec.skill_sha256 if cell["arm"] == "available" else None,
+                            model=spec.model,
+                            effort=spec.effort,
+                            web_search=spec.web_search,
+                            native_timeout_seconds=spec.native_timeout_seconds,
+                            price_schedule=spec.price_schedule,
+                            expected_identity=plan["identity"],
+                            expected_digest=task.input_sha256,
+                        )
+                    else:
+                        assert spec.runtime and spec.image and spec.image_sha256 and spec.catalog
+                        assert spec.max_requests_per_attempt is not None
+                        report = runner.run_native(
+                            Path(task.input_bundle),
+                            task.input_sha256,
+                            prompt,
+                            path / "native",
+                            runtime=Path(spec.runtime),
+                            image=Path(spec.image),
+                            image_sha256=spec.image_sha256,
+                            catalog=Path(spec.catalog),
+                            model=spec.model,
+                            effort=spec.effort,
+                            catalog_sha256=spec.catalog_sha256 or runner.CATALOG_SHA256,
+                            auth_file=auth_file,
+                            mode=task.mode,
+                            native_timeout_seconds=spec.native_timeout_seconds,
+                            limits=native_limits(
+                                spec.native_timeout_seconds,
+                                max_requests=spec.max_requests_per_attempt,
+                            ),
+                            skill_bundle=Path(spec.skill_bundle)
+                            if cell["arm"] == "available"
+                            else None,
+                            skill_digest=spec.skill_sha256 if cell["arm"] == "available" else None,
+                            web_search=spec.web_search,
+                        )
                     interrupted = report.get("error") == "LifecycleInterruptedError"
                     if interrupted:
                         error = "controller-interrupted"
@@ -814,6 +1067,8 @@ def report_study(plan_path: Path, expected_sha256: str, output: Path) -> dict[st
             both
             and arms["available"]["harness_identity"] == arms["absent"]["harness_identity"]
             and arms["available"]["harness_identity"] is not None
+            and arms["available"].get("execution_profile")
+            == arms["absent"].get("execution_profile")
         )
         timed = comparable and all(
             arms[arm]["elapsed_seconds"] is not None for arm in ("absent", "available")
@@ -847,6 +1102,19 @@ def report_study(plan_path: Path, expected_sha256: str, output: Path) -> dict[st
         "status": "complete" if settled else "partial",
         "scope": "development-only",
         "scored_admitted": False,
+        **(
+            {
+                "model": spec.model,
+                "effort": spec.effort,
+                **(
+                    {"execution_profile": spec.execution_profile}
+                    if spec.execution_profile is not None
+                    else {"catalog_sha256": spec.catalog_sha256}
+                ),
+            }
+            if plan["schema_version"] >= 5
+            else {}
+        ),
         "human_audit": "required-pending",
         "primary_attempt_policy": spec.primary_attempt_policy,
         "invocation_policy": spec.invocation_policy,
@@ -888,7 +1156,9 @@ def report_study(plan_path: Path, expected_sha256: str, output: Path) -> dict[st
         "primary_completed_cells": sum(c["primary"] is not None for c in cells),
         "limits": [
             "Execution completion is not correctness or skill effectiveness.",
-            "Elapsed time includes VM setup and teardown; missing usage stays unknown.",
+            "Elapsed time includes host setup and cleanup; missing usage stays unknown."
+            if spec.execution_profile is not None
+            else "Elapsed time includes VM setup and teardown; missing usage stays unknown.",
             "Stage timings separate native subprocess time from host setup and cleanup.",
             "Cost is a conditional API-equivalent estimate, not an observed charge.",
             "Descriptive efficiency differences do not establish quality or statistical effects.",
@@ -907,7 +1177,7 @@ def _check_output_binding(plan_path: Path, expected: str, output: Path) -> None:
 
 
 def reconcile_study(plan_path: Path, expected_sha256: str, output: Path) -> dict[str, Any]:
-    """Record interrupted attempts only after explicit VM recovery; never runs a VM."""
+    """Record interrupted attempts after cleanup without launching native work."""
     plan_path, output = Path(os.path.abspath(plan_path)), Path(os.path.abspath(output))
     plan, spec = _plan(plan_path, expected_sha256)
     with _lock(output):
@@ -919,7 +1189,9 @@ def reconcile_study(plan_path: Path, expected_sha256: str, output: Path) -> dict
                     if not _terminal(path, expected_sha256, cell, plan, spec)["cleanup_complete"]:
                         if not _clean_native(path / "native"):
                             raise SkillEvalError(
-                                "recover the native VM before reconciling the attempt"
+                                "host cleanup is incomplete; inspect retained process evidence"
+                                if spec.execution_profile is not None
+                                else "recover the native VM before reconciling the attempt"
                             )
                         _new(
                             path / "reconciled-recovery.json",
@@ -931,7 +1203,11 @@ def reconcile_study(plan_path: Path, expected_sha256: str, output: Path) -> dict
                         )
                     continue
                 if not _clean_native(path / "native"):
-                    raise SkillEvalError("recover the native VM before reconciling the attempt")
+                    raise SkillEvalError(
+                        "host cleanup is incomplete; inspect retained process evidence"
+                        if spec.execution_profile is not None
+                        else "recover the native VM before reconciling the attempt"
+                    )
                 report = (
                     _document(path / "native/native-run.json")
                     if (path / "native/native-run.json").exists()

@@ -12,7 +12,9 @@ from semantic quality and judge overhead.
 
 New plans default to explicit-use ON/OFF. Schema-1 plans retain natural availability;
 schema-2 plans retain their declared invocation policy. Both older versions remain
-review-only. Native usage normalization, optional conditional
+review-only. Schema-3 and -4 plans retain their fixed GPT-6.1 Sol/high model
+route and catalog contract. Versions 1–4 reject model-selection fields added by schema 5; retained
+bytes are never upgraded. Native usage normalization, optional conditional
 pricing and descriptive efficiency reporting are implemented; the
 [accounting contract](ACCOUNTING.md) states their semantics and remaining limits.
 Live development verification on 2026-10-28 completed both arms, matched core
@@ -20,17 +22,52 @@ usage against broker receipts and observed the full ON skill body in the first
 provider request. No execution status or efficiency difference establishes task
 quality or skill benefit.
 
-## Freeze and execute
+## Host-native research plans
+
+Schema-6 plans select `"execution_profile": "codex-host-research-v1"` and an
+explicit `codex_binary`. These freeze the installed binary and profile identity
+instead of runtime, image and catalog inputs. Supply the model and effort
+explicitly and select `"web_search": true` for live research. Both arms retain
+the same model, effort, search capability and deadline; the controller freezes
+the selected skill and prompt difference as for VM comparisons.
+
+Host plans initially accept unpackaged tasks in writable-file mode (`repair`)
+for research/document outputs. They reject VM/catalog/admission fields, broker
+request budgets and packaged tasks. Packaged executable tasks keep their VM
+environment-validation contract. Host plans use the existing exploratory
+`legacy-unmapped` acceptance policy and do not acquire grader validity from
+native execution.
+
+`study run --auth-file` is optional for host plans and defaults to the owner's
+native Codex auth. VM Codex plans still require an explicit auth file. Host
+dispatch calls the [host research runner](RESEARCH.md#host-native-research),
+which creates fresh host context for every attempt; it does not run VM preflight.
+Planning records identities without launching Codex or reading credentials.
+Native auth, permission, retrieval-coverage and accounting limits apply to every
+attempt. Reports preserve the execution profile; do not pool host and VM runs as
+if their capability and measurement boundaries were identical.
+
+Versions 1–5 retain their VM routes and serialized meanings. Schema 6 is specific
+to host research; it does not reinterpret an older plan or establish a
+host-native judge. Existing assessment and report-selection workflows remain
+separate from task execution.
+
+## Freeze and execute a VM plan
 
 `schema study-spec` owns the exact input contract. Start from
 `examples/studies/development.template.json`, supplying frozen native task
 snapshots, their separately retained digests, a captured skill bundle, and the
 explicit runtime/image/catalog paths. Source images and task bundles stay outside
 run directories. The common task brief is unchanged across arms. The native route
-currently pins GPT-6.1 Sol/high; the observed Codex version remains in each outcome.
+defaults to GPT-6.1 Sol/high and its pinned catalog. Optional `model`, `effort`,
+and `catalog_sha256` select one model route for the entire study. An omitted
+catalog digest selects the legacy pinned digest; a custom catalog must supply its
+exact digest. Custom selections must be admitted by the selected catalog. Both
+arms retain the same selection; use separate studies to compare models. The
+observed Codex version remains in each outcome.
 Duplicate task snapshots are repetitions, not independent task IDs.
 
-Research studies can set `"web_search": true` before preparation. The frozen
+VM research studies can set `"web_search": true` before preparation. The frozen
 capability applies identically to both arms and every attempt; omitted/false
 keeps native search disabled. Dispatch and readback reject a changed capability.
 [RESEARCH.md](RESEARCH.md) owns the native route, evidence visibility and live-web
@@ -53,8 +90,9 @@ uv run skilleval study report "$study_dir/study-plan.json" --sha256 PLAN_SHA256 
 Planning does not launch a VM or read credentials. It freezes prompt/task/skill
 identities, runtime and control-source fingerprints, image identity, native
 budgets, optional price schedule, retry limit, and expanded dispatch order. New
-schema-4 plans freeze each task's `mode` (`review` or `repair`), the skill name
-and each arm's exact invocation:
+schema-5 plans freeze the model, reasoning effort and catalog digest alongside
+each task's `mode` (`review` or `repair`), the skill name and each arm's exact
+invocation:
 
 - OFF (`absent`) receives the original task prompt without the selected skill.
 - ON (`available`) installs the complete captured package and prefixes that prompt
@@ -76,7 +114,7 @@ baseline/reference environment-validation receipt; preparation and each dispatch
 check that receipt against current execution identity. Existing unpackaged plans
 remain readable and do not acquire validation retroactively.
 
-Schema-4 plans also freeze `acceptance_policy`. Prefer `mapped-acceptance-v1`
+Schema-4 and newer plans also freeze `acceptance_policy`. Prefer `mapped-acceptance-v1`
 when repair/document acceptance criteria are ready to freeze, and supply each
 task's `acceptance_map` and `acceptance_map_sha256`. Every mapped task must have a
 matching package, environment validation and
@@ -107,6 +145,11 @@ repair/document tasks to select the mapped policy.
 Task/repetition blocks are shuffled with the declared seed; each adjacent pair
 has randomly ordered absent and available arms. Execution is sequential.
 
+Preparation receipts, dispatch expectations and schema-5 reports retain the selected
+model, effort and catalog digest. Readback checks those bindings; native receipts
+must agree. Cost accounting uses the selected model identity, and a supplied
+price schedule must cover that exact model. Missing rates or usage remain unknown.
+
 An optional `price_schedule` is embedded in the study spec and frozen plan;
 `null` leaves cost unknown. `schema price-schedule` owns its fields. The dated
 [standard API scenario](../../examples/pricing/gpt-6.1-sol-standard-2026-10-28.json)
@@ -117,8 +160,9 @@ Retain the returned plan digest separately. Changed inputs or code require a new
 plan. Before every attempt, including retries, the controller rechecks the frozen
 inputs and current execution identity. If the spec includes an admission path and
 digest, it also revalidates the seal at that boundary and checks the selected
-runtime/image/catalog route. A bounded-control seal still does not qualify a new
-task, grader or scored campaign. Omitting the seal is permitted only for explicit
+runtime/image/catalog route. Existing admission seals cover only the legacy
+model/effort/catalog selection; custom selections cannot use them. A bounded-control
+seal still does not qualify a new task, grader or scored campaign. Omitting the seal is permitted only for explicit
 development runs. There is no scored override or automated human-audit approval.
 
 The preparation receipt reports reserved attempt and provider-request ceilings.
@@ -157,7 +201,13 @@ separate fresh directories, never overwritten; retries consume the prespecified
 per-cell limit and retain earlier failures. Unpublished temporary reservations
 cannot have launched a VM and are not counted as attempts.
 
-SIGTERM or keyboard interruption stops further dispatch. A crashed controller
+Host research uses native process-group teardown and disposable-context cleanup.
+A completed host cleanup receipt is required to continue; VM recovery commands
+do not apply to that profile. Inspect the recorded context path and owned native
+process after an abrupt controller loss. There is no host-wide descendant-isolation
+or automatic recovery claim.
+
+For VM studies, SIGTERM or keyboard interruption stops further dispatch. A crashed controller
 leaves its attempt unfinished, and resume refuses to silently repeat it. The
 existing native recovery ticket owns VM cleanup. Stop the old controller, recover
 any retained VM, then reconcile:

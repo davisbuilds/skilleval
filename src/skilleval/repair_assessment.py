@@ -992,7 +992,11 @@ def packet(
     spec: RepairAssessmentSpec, *, judge_profile: str = "codex-sol"
 ) -> tuple[dict[str, bytes], str, dict[str, Any]]:
     profile = resolve_profile(judge_profile)
-    if isinstance(spec, DocumentAssessmentSpec) and spec.web_search and profile.name != "codex-sol":
+    if (
+        isinstance(spec, DocumentAssessmentSpec)
+        and spec.web_search
+        and not profile.execution.web_search
+    ):
         raise SkillEvalError("native web search is currently supported only by the codex-sol judge")
     task, result, candidate = source(spec)
     statement, tools, execution = _native_evidence(result, spec)

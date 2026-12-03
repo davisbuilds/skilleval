@@ -13,6 +13,17 @@ the same guest privileges. It is also separate from masking treatment informatio
 from the semantic judge. The judge necessarily receives assessment instructions;
 those instructions must never become solver input.
 
+## Host-native research context
+
+The explicitly selected `codex-host-research-v1` profile uses a disposable work
+directory outside the source checkout and fresh HOME/CODEX_HOME. Only declared
+task files, the ordinary prompt and the ON skill enter those discovery roots.
+Personal instructions, memories, plugins, applications and bundled skills are
+not loaded from the owner home. The native client still applies system policy
+and retains ordinary host read access. This is context hygiene, not a promise
+that an adversarial agent cannot discover operator files. Do not reuse VM
+isolation claims for this profile or require VM qualification to run it.
+
 ## Solver boundary
 
 `solver-isolated-v1` keeps the trusted controller and inference relay outside the
