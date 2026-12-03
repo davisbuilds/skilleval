@@ -22,7 +22,8 @@ TypeScript owns the local results/exception view; the pi adapter is later work.
 - [HANDOFFS.md](docs/system/HANDOFFS.md): exact specification selection, fresh
   vanilla implementation inputs, linked stage consumption and question handling.
 - [STORAGE.md](docs/system/STORAGE.md): durable data roots, experiment classes and
-  retirement, native rollouts, staging cleanup, and legacy locations.
+  retirement, run/worktree closeout, native rollouts, staging cleanup, and legacy
+  locations.
 - [RESULTS.md](docs/system/RESULTS.md): attributed synthesis, local browser review,
   evidence excerpts and separate operator answers.
 - [SYNTHESIS.md](docs/system/SYNTHESIS.md): repeatable agent investigation of selected
@@ -140,6 +141,16 @@ possible instead of calling the model again. Avoid unrelated requalification.
 - **Keep docs current** when a change makes a documented contract, boundary,
   procedure, or direction stale. Detailed delivery history belongs in Git; do
   not grow a session diary in docs.
+- **Close out storage and checkouts.** Follow the
+  [closeout routine](docs/system/STORAGE.md#closeout-routine) after run families,
+  superseded controls and merged work. Keep studies whole, including failures;
+  retire scratch once its useful conclusions and tooling are retained and its
+  consumers are gone. Finish runtime recovery before removing its dependencies.
+  Check external locators and unique ignored/uncommitted files before deleting
+  worktrees or `.local/`; preserve referenced legacy paths. Preview supported
+  cleanup, apply only authorized targets, and report removals and what remains.
+  Do not launch new qualification/model runs solely for cleanup or add age-based
+  deletion outside the retention policy.
 - **Plan and hand off work.** Reuse clear task context. Save planning docs when
   decisions, acceptance, or coordination need persistence. Leave a brief
   handoff only when needed to resume unfinished work. Commit shared docs and
