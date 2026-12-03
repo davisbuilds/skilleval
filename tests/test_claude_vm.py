@@ -12,6 +12,7 @@ import tarfile
 import time
 from contextlib import suppress
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -484,8 +485,17 @@ def test_gate_and_remaining_deadline_refuse_without_effects_and_retain_failures(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    now = 100.0
+
+    def advance_clock(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    monkeypatch.setattr(
+        claude_vm, "time", SimpleNamespace(monotonic=lambda: now, sleep=advance_clock)
+    )
     path, config = configuration(tmp_path, gated=False)
-    config["deadline_monotonic"] = time.monotonic() + 0.01
+    config["deadline_monotonic"] = now + 1
     path.write_text(json.dumps(config))
     session = Session()
     monkeypatch.setattr(claude_vm.Lifecycle, "load", lambda _path: session)
@@ -495,7 +505,7 @@ def test_gate_and_remaining_deadline_refuse_without_effects_and_retain_failures(
     assert "inventory was not accepted" in Path(config["tools_log"]).read_text()
     Path(config["gate_path"]).write_text('{"status":"passed"}')
     Path(config["gate_path"]).chmod(0o600)
-    config["deadline_monotonic"] = time.monotonic() + 5
+    config["deadline_monotonic"] = now + 5
     path.write_text(json.dumps(config))
     claude_vm.serve(path, source=messages(call({"command": "true"})), target=io.BytesIO())
     assert session.calls == []
