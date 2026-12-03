@@ -33,8 +33,10 @@ retained evidence and produces a local results view. It records the agent's
 analysis and invocation provenance, keeps canonical accounting separate, and
 routes only material residual questions to the operator.
 
-Task execution uses native Codex in fresh smolvm guests and a bounded host
-inference gateway. Judges and synthesis also support
+Research/document tasks can use [host-native Codex research](docs/system/RESEARCH.md)
+with a selected installed binary, native auth and fresh context. Imported code
+execution uses native Codex in fresh smolvm guests and a bounded host inference
+gateway. Judges and synthesis also support
 [Claude Code subscription / Opus](docs/system/CLAUDE-JUDGES.md), with the native
 client on the host and investigation tools confined to a fresh VM. The selected skill is the treatment; ordinary task
 context and capabilities stay comparable. Natural skill discovery is a separate,
@@ -87,8 +89,10 @@ uv run skilleval review prepare "$experiment_dir/evidence" \
 ```
 
 Run data belongs outside source checkouts; the [storage reference](docs/system/STORAGE.md)
-explains locations, retained native sessions, and preview/apply cleanup. Each
-attempt gets a new output directory and VM, without creating a Git worktree.
+explains locations, experiment classes and retirement, retained native sessions,
+and preview/apply cleanup. Each
+attempt gets a new output directory and disposable execution context, without
+creating a Git worktree.
 
 Inspect the generated review packet and receipt. The original historical report
 is retained separately from the task source; preparation does not run or grade an
@@ -98,13 +102,36 @@ for the integrity and privacy limits.
 
 ## Run an evaluation
 
-Live evaluation currently requires explicit local setup: a pinned smolvm runtime,
+For host-native research, capture the research inputs and keep the task prompt
+in an explicit file, then run:
+
+```sh
+uv run skilleval native research FROZEN_RESEARCH_INPUT \
+  --sha256 INPUT_MANIFEST_SHA256 --prompt TASK_PROMPT_FILE \
+  --codex-binary /absolute/path/to/codex --model SELECTED_MODEL \
+  --output FRESH_RUN_DIRECTORY
+```
+
+This uses native subscription auth, high reasoning and live web search by
+default, without a custom gateway, catalog, VM image or VM preflight. It creates
+fresh homes and a work directory outside the development workspace, keeping
+ambient instructions, memories, plugins, apps and unrelated skills out of context
+discovery. The host workspace-write profile permits network access and uses
+on-request approvals with native automatic review. Fresh context is not full
+host read isolation; system and managed policy still applies. Native receipts
+retain observed settings and coverage limits, and deterministic tests do not
+establish live capability. See [research execution](docs/system/RESEARCH.md) and
+[paired host plans](docs/system/STUDIES.md#host-native-research-plans).
+
+VM evaluation requires explicit local setup: a pinned smolvm runtime,
 a prepared dependency image, a compatible Codex binary and model catalog, and a
 selected existing host login. These are not supplied by the offline example.
-The native profile currently selects `gpt-6.1-sol` with high reasoning; observed
-harness versions and exact execution identities are retained per run.
-Research tasks can explicitly enable [native web search and research judgments](docs/system/RESEARCH.md)
-through the same subscription-backed route; existing runs default to offline.
+The native profile defaults to `gpt-6.1-sol` with high reasoning. Tasks can select
+another model and supported effort from an explicitly hash-pinned Codex catalog;
+[study plans](docs/system/STUDIES.md) freeze the same selection for both arms.
+Observed harness versions and exact execution identities are retained per run.
+VM research tasks can explicitly enable [native web search and research judgments](docs/system/RESEARCH.md)
+through that subscription-backed route; existing VM runs default to offline.
 
 1. [Capture and validate a task package](docs/system/TASKS.md). Preserve the task's
    ordinary context and declare unsupported environment capabilities.

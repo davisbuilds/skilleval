@@ -39,6 +39,17 @@ Harbor's [task environment](https://docs.harborframework.com/tasks/environment),
 contracts were rechecked on 2026-10-29. Skilleval retains its own smolvm lifecycle
 and observation/verdict boundary.
 
+## Native research execution
+
+The host research profile uses the installed OpenAI Codex client directly.
+Official [0.172.0 CLI options](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/utils/cli/src/shared_options.rs)
+and [native exec event projection](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs)
+informed launch settings and token interpretation. Native authentication owns
+refresh; [file storage](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/storage_file.rs)
+and [commit locking](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/storage_commit.rs)
+support the host-only auth symlink. These are interface references, not copied
+implementation or a custom provider transport. See [RESEARCH.md](../system/RESEARCH.md).
+
 ## Measurement and acceptance design
 
 Methodology pass: **2026-11-05**. These primary sources informed

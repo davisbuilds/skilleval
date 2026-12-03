@@ -14,14 +14,28 @@ shipped history. Private provenance stays outside public entries and issues.
 
 ## Open
 
-- **Representative research inquiry:** select an actual unresolved question for
-  an explicit `deep-research` ON/OFF pilot after qualifying the native search and
-  research-judge route. Freeze ordinary context and task-specific criteria before
-  looking at outcomes; avoid topics answered by the skill's bundled examples.
+- **Research pilot and judgments:** run the selected reusable-agent-learning
+  inquiry through fresh host-native `deep-research` ON/OFF plans. Freeze ordinary
+  context and provisional task-specific criteria before looking at outcomes.
+  Existing research judges retain their separate VM/Claude routes. Broader
+  research populations follow this exploratory pilot.
   Native web actions and model-authored source notes do not provide exact hosted
   page captures or independent semantic reliability. Retain access failures,
   source dates and disagreements. Research-architect commissioning/synthesis and
   interactive inquiry formation are separate later comparisons.
+
+- **Native-host research judge:** when pilot reports need live source
+  verification, add an explicit Codex judge route using native authentication,
+  web search and transport with fresh context. Reuse prepared assessment packets,
+  rubrics, citation validation and recording; keep judge execution separate from
+  task mode and its consumption separate from solver usage. Scope host work to
+  research/report assessment; imported code execution retains the VM boundary.
+  Retain native evidence and source-access failures without recreating a search
+  proxy, broker request tracing or VM qualification prerequisite. Check the
+  invocation and record one representative research assessment before using the
+  route in a comparison. The custom search bridge in
+  [PR #43](https://github.com/davisbuilds/skilleval/pull/43) is superseded by this
+  direction; its retained evidence remains historical development evidence.
 
 - **Cross-provider judgment evidence:** qualify Claude/Opus on representative
   retained packets, inspect disagreements with Sol and preserve native-only
@@ -51,6 +65,9 @@ shipped history. Private provenance stays outside public entries and issues.
   process-group stop, after the first stop had terminated the leader; the focused
   rerun, ten instrumented repetitions and a subsequent full gate passed. The
   original process-group state was not captured, so the cause remains unconfirmed.
+  It recurred on 2026-12-02 in `test_native_leader_exit_grace_reaps_mcp_owned_client`
+  during an automatic-worker-count gate; its focused rerun passed. The failure
+  again occurred in unchanged shared cleanup code, with no captured group state.
   On recurrence, capture owned group membership and termination state, then test
   whether redundant teardown can be removed safely. Do not suppress signal failures
   or weaken descendant cleanup based on successful reruns or without a causal
@@ -265,14 +282,13 @@ shipped history. Private provenance stays outside public entries and issues.
   captures. Extend supported validation formats and environment profiles only
   when selected task families require them; preserve current source/history and
   expected-exception evidence when doing so.
-- **Evidence archival and legacy relocation:** native rollouts are retained
-  without automatic expiry. Deliberate retirement of whole obsolete cohorts now
-  follows the [storage retirement procedure](../system/STORAGE.md#organization-and-experiment-retirement)
-  (dependency check, compact receipt); audit-aware archive/automatic expiry and
-  backup/restore coverage remain undefined. Older records embed absolute paths
-  and no-follow readers reject symlink aliases. Preserve real legacy evidence directories until
-  a versioned locator scheme can relocate them without rewriting frozen records.
-  Keep opaque reasoning separate from readable summaries in any trajectory audit.
+- **Evidence archival and legacy relocation:** `storage status`/`retire` cover
+  whole-entry retirement; archiving a study's readable records is still a manual
+  step, and the reference check cannot see paths inside binary or compressed
+  files. Older records embed absolute paths and no-follow readers reject symlink
+  aliases, so relocating a legacy directory needs a versioned locator scheme that
+  resolves old paths without rewriting frozen records. Keep opaque reasoning
+  separate from readable summaries in any trajectory audit.
 - **OCI portability:** attest media types/effective image policy before permitting
   registries other than explicit Docker Hub references in the pinned adapter.
 - **General task packages:** protected holdouts, exposure tracking, and

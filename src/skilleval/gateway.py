@@ -29,6 +29,7 @@ from skilleval.budgets import (
 )
 from skilleval.errors import SkillEvalError
 from skilleval.harnesses.codex import CODEX_BASELINE_VERSION
+from skilleval.model_selection import validate_model_effort
 from skilleval.web_search import validate_web_search_body
 
 CODEX_VERSION = CODEX_BASELINE_VERSION
@@ -397,6 +398,8 @@ def broker_scope(
     test_transport: TestTransport | None = None,
     request_observer: Callable[[bytes], None] | None = None,
     web_search: bool = False,
+    model: str = MODEL,
+    effort: str = EFFORT,
 ) -> Iterator[GatewayHandle]:
     """Serve one bounded host-only UDS capability; always stop and remove it.
 
@@ -405,6 +408,7 @@ def broker_scope(
     """
     if type(web_search) is not bool:
         raise SkillEvalError("invalid native web search capability")
+    validate_model_effort(model, effort)
     if (
         not math.isfinite(auth.expires_at)
         or auth.expires_at <= time.time() + limits.timeout_seconds + 30
@@ -428,8 +432,8 @@ def broker_scope(
         server = _upstream.BrokerServer(
             socket_path,
             _upstream.GatewayConfig(
-                MODEL,
-                EFFORT,
+                model,
+                effort,
                 limits.max_requests,
                 limits.max_body_bytes,
                 limits.timeout_seconds,
@@ -521,7 +525,14 @@ def relay_scope(
         yield handle
 
 
-def codex_provider_config(port: int, catalog_path: Path, *, web_search: bool = False) -> str:
+def codex_provider_config(
+    port: int,
+    catalog_path: Path,
+    *,
+    web_search: bool = False,
+    model: str = MODEL,
+    effort: str = EFFORT,
+) -> str:
     """Render a credential-free, pinned native guest profile for this route."""
     if type(web_search) is not bool:
         raise SkillEvalError("invalid native web search capability")
@@ -529,9 +540,10 @@ def codex_provider_config(port: int, catalog_path: Path, *, web_search: bool = F
         raise SkillEvalError("invalid relay port")
     if not catalog_path.is_absolute() or ".." in catalog_path.parts:
         raise SkillEvalError("model catalog must use an absolute guest path")
-    return f'''model = "{MODEL}"
+    validate_model_effort(model, effort)
+    return f'''model = "{model}"
 model_provider = "local-gateway"
-model_reasoning_effort = "{EFFORT}"
+model_reasoning_effort = "{effort}"
 model_reasoning_summary = "auto"
 model_catalog_json = {json.dumps(str(catalog_path))}
 model_auto_compact_token_limit = 1000000

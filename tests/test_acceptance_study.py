@@ -169,7 +169,7 @@ def mapped_study(mapped, task, route, tmp_path, monkeypatch, request):
 def test_mapped_plan_and_operator_refs_do_not_reach_actual_native_inputs(mapped_study, monkeypatch):
     args = mapped_study["args"]
     plan = json.loads(args["plan_path"].read_text())
-    assert plan["schema_version"] == 4
+    assert plan["schema_version"] == 5
     assert plan["acceptance_policy"] == "mapped-acceptance-v1"
     assert plan["spec"]["tasks"][0]["acceptance_map"] == mapped_study["map"]["path"]
     original = runner.run_native
@@ -280,6 +280,9 @@ def test_old_plan_generations_keep_unmapped_meaning_and_bytes(prepared, version)
     path = prepared["plan_path"]
     plan = json.loads(path.read_text())
     plan["schema_version"] = version
+    plan.pop("catalog_sha256")
+    for field in ("model", "effort", "catalog_sha256"):
+        plan["spec"].pop(field)
     plan.pop("acceptance_policy")
     if version < 3:
         for task in plan["spec"]["tasks"]:
@@ -313,7 +316,7 @@ def test_old_plan_generations_keep_unmapped_meaning_and_bytes(prepared, version)
 def test_generation_four_freezes_policy_without_silent_upgrade(prepared, mutation):
     path = prepared["plan_path"]
     plan = json.loads(path.read_text())
-    assert plan["schema_version"] == 4
+    assert plan["schema_version"] == 5
     assert plan["acceptance_policy"] == "legacy-unmapped"
     assert "acceptance_policy" not in plan["spec"]
     if mutation == "missing":
@@ -419,6 +422,9 @@ def test_historical_dispatch_without_acceptance_fields_remains_readable(
     path = prepared["plan_path"]
     plan = json.loads(path.read_text())
     plan["schema_version"] = version
+    plan.pop("catalog_sha256")
+    for field in ("model", "effort", "catalog_sha256"):
+        plan["spec"].pop(field)
     plan.pop("acceptance_policy")
     if version < 3:
         for task in plan["spec"]["tasks"]:

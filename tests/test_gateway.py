@@ -150,6 +150,50 @@ def test_request_observer_sees_actual_body_without_auth_headers(short_root: Path
     assert b"private-synthetic" not in observed[0]
 
 
+@pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"])
+@pytest.mark.parametrize("web_search", [False, True])
+def test_explicit_model_is_bound_to_guest_config_and_gateway(
+    short_root: Path, model: str, web_search: bool
+) -> None:
+    selected = {**BODY, "model": model, "reasoning": {"effort": "medium"}}
+    config = tomllib.loads(
+        codex_provider_config(
+            8123, Path("/run/models.json"), model=model, effort="medium", web_search=web_search
+        )
+    )
+    assert config["model"] == model
+    assert config["model_reasoning_effort"] == "medium"
+    auth = load_chatgpt_auth(write_auth(short_root, time.time() + 600))
+    forwarded: list[bytes] = []
+
+    def transport(raw, headers, timeout):
+        forwarded.append(raw)
+        return Stream()
+
+    with broker_scope(
+        auth,
+        short_root / "selected",
+        limits=LIMITS,
+        test_transport=transport,
+        model=model,
+        effort="medium",
+        web_search=web_search,
+    ) as broker:
+        assert request(broker.socket_path, selected)[0] == 200
+        assert request(broker.socket_path, BODY)[0] == 400
+        assert request(broker.socket_path, {**selected, "reasoning": {"effort": "high"}})[0] == 400
+    assert forwarded == [json.dumps(selected).encode()]
+
+
+@pytest.mark.parametrize(
+    ("model", "effort"),
+    [('model"\nweb_search = "live', "high"), ("gpt-6.2-sol", 'high"\nother = "value')],
+)
+def test_model_selection_cannot_inject_guest_config(model: str, effort: str) -> None:
+    with pytest.raises(SkillEvalError):
+        codex_provider_config(8123, Path("/run/models.json"), model=model, effort=effort)
+
+
 def test_request_observer_failure_refuses_provider_call(short_root: Path) -> None:
     auth = load_chatgpt_auth(write_auth(short_root, time.time() + 600))
     sent: list[bytes] = []
