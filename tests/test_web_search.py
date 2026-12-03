@@ -122,6 +122,19 @@ def test_catalog_adaptation_changes_only_selected_lite_flag() -> None:
     assert adapted == original
 
 
+def test_catalog_adaptation_selects_requested_model_without_changing_legacy() -> None:
+    original = {
+        "models": [
+            {"slug": model, "use_responses_lite": True, "tool_mode": "code_mode_only"}
+            for model in ("gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna")
+        ]
+    }
+    adapted = json.loads(
+        effective_catalog(json.dumps(original).encode(), web_search=True, model="gpt-6.1-terra")
+    )
+    assert [item["use_responses_lite"] for item in adapted["models"]] == [True, True, False, True]
+
+
 def test_concurrent_brokers_do_not_share_web_authority(short_root: Path) -> None:
     auth = gateway.load_chatgpt_auth(write_auth(short_root, time.time() + 600))
     received: list[bytes] = []

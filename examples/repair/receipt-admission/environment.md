@@ -84,7 +84,7 @@ added the required objects and gave both narrow identity controls readable sourc
 No failed attempt is recast as a pass.
 
 Private development evidence may be explicitly retired under the
-[storage policy](../../../docs/system/STORAGE.md#organization-and-experiment-retirement).
+[storage policy](../../../docs/system/STORAGE.md#retention-policy).
 The authored worker, source pins and environment lessons remain public. To revive
 this task, create a fresh [source capture](../../../docs/system/SOURCE-CAPTURE.md)
 and [task package](../../../docs/system/TASKS.md), then validate the current

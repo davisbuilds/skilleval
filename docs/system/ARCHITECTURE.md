@@ -11,7 +11,7 @@ operator answers; it does not launch work or change evaluation evidence.
 flowchart LR
   T[Captured task and skill] --> P[Frozen paired plan]
   V[Environment validation] --> P
-  P --> R[Fresh VM and native harness]
+  P --> R[Selected execution route and native harness]
   R --> E[Attempt evidence and artifacts]
   E --> C[Offline executable checks]
   E --> J[Separate semantic judge]
@@ -42,6 +42,7 @@ its contents or of relationships to other records.
 | Review workspace reconstruction | `workspace.py` | Native review reconstruction below |
 | Task and environment packages | `task_package.py`, `task_validation_guest.py` | [TASKS.md](TASKS.md) |
 | Runtime identity, lifecycle and admission | `identity.py`, `qualification.py`, `lifecycle.py`, `admission.py` | [ENVIRONMENT.md](ENVIRONMENT.md) |
+| Execution routes and native defaults | `execution_profiles.py`, `codex_host.py`, `judge_profiles.py` | Runtime and harness below |
 | Inference and native execution | `gateway.py`, `runner.py`, `app_server.py`, `harnesses/codex.py` | [GATEWAY.md](GATEWAY.md), [NATIVE.md](NATIVE.md) |
 | Skill treatments and paired attempts | `treatments.py`, `study.py` | [STUDIES.md](STUDIES.md) |
 | File collection, observations and selection | `repair.py`, `repair_check.py`, `repair_outcomes.py` | [REPAIRS.md](REPAIRS.md), [TASKS.md](TASKS.md) |
@@ -98,6 +99,35 @@ capture and validate them separately under the
 
 ## Runtime and harness
 
+`execution_profiles.py` is a fixed, typed registry of the three implemented
+routes. It owns harness selection and capabilities; model/effort selections and
+judge profiles remain separate.
+
+| Route | Supported roles | Execution | Native web search | Broker request accounting |
+| --- | --- | --- | --- | --- |
+| `codex-vm-v1` | Task, judge | Codex in a VM, host inference gateway | Opt-in | Available |
+| `codex-host-research-v1` | Research task | Native host Codex | Enabled by default | Unavailable |
+| `host-claude-subscription-vm-tools-v1` | Judge | Native host Claude, VM investigation tools | Unsupported | Unavailable |
+
+The VM Codex name is internal: existing plans and receipts still omit an
+execution-profile field for that route. The registry adds no CLI selector or
+new execution capability. Guest task-validation profiles (`native-root-v1` and
+`solver-isolated-v1`) describe a separate boundary and keep their own contract.
+
+The host Codex entry owns the fixed baseline settings used to render its launch
+configuration and hash its recorded policy. Model, reasoning and search remain
+explicit run inputs. The registry participates in execution-source identity,
+so preparing new work after a source change uses the new identity; retained
+records and judge packet formats remain unchanged.
+
+Trusted research may select `codex-host-research-v1`, which calls native
+`codex exec` directly with its own managed login, provider, web search, transport
+and compaction. A disposable workspace and HOME/CODEX_HOME prevent ambient
+instruction and skill discovery. This profile keeps ordinary native host read
+permissions; it does not claim the VM boundary described below. Native records
+and generated documents use the shared artifact envelope. See
+[RESEARCH.md](RESEARCH.md) for selection and observed-setting limits.
+
 The current smolvm adapter is pinned to 1.32.3. It accepts hash-pinned local
 Docker-save archives and explicit Docker Hub OCI digest references. The registry
 restriction avoids this version's automatic packed-machine policy import for
@@ -138,7 +168,7 @@ command-level enforcement.
 with only VM-backed MCP investigation tools. Native login stays with the client;
 no subscription token enters the guest or a custom inference broker. Frozen judge
 profiles bind preparation and recording, and native-only usage remains distinct
-from Codex provider reconciliation. Task-agent execution is unchanged.
+from Codex provider reconciliation. VM task-agent execution remains separate from both host research and Claude judges.
 
 Harness compatibility is separate from execution identity. Stable patch/minor
 Codex releases at or after the adapter baseline within the same major version may
