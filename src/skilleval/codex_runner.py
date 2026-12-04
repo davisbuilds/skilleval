@@ -120,6 +120,15 @@ def _reads_confined(
         {"type": "path", "path": str(codex_home / "skills")},
     ]
     helper = str(codex_home / "tmp") + "/"
+    denials = {
+        entry["path"].get("path")
+        for entry in entries
+        if isinstance(entry, dict)
+        and entry.get("access") == "deny"
+        and isinstance(entry.get("path"), dict)
+    }
+    if any(path not in denials for path in isolation.denied):
+        return False
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("access") != "read":
             continue

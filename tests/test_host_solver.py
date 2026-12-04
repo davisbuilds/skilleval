@@ -42,6 +42,8 @@ def test_solver_launch_denies_escalation_network_and_unlisted_reads(tmp_path: Pa
             "/opt/homebrew": "read",
             "/usr/local": "read",
             str(tmp_path / "codex-home/skills"): "read",
+            "/private/tmp": "deny",
+            "/private/var/tmp": "deny",
         },
         "network": {"enabled": False},
     }
@@ -83,6 +85,7 @@ def test_solver_identity_is_distinct_from_research(tmp_path: Path) -> None:
     assert CODEX_HOST_SOLVER.host_policy()["read_isolation"] == {
         "permission_profile": "solver",
         "read_roots": ("/opt/homebrew", "/usr/local"),
+        "denied": ("/private/tmp", "/private/var/tmp"),
     }
     assert "read_isolation" not in CODEX_HOST.host_policy()
 
@@ -124,6 +127,8 @@ if "VARIANT approve" in prompt:
     context["approval_policy"] = "on-request"
 if "VARIANT network" in prompt:
     context["permission_profile"]["network"] = "enabled"
+if "VARIANT shared" in prompt:
+    entries[:] = [e for e in entries if e["access"] != "deny"]
 if "VARIANT write" in prompt:
     entries.append({"path": {"type": "path", "path": "/Users"}, "access": "write"})
 print(json.dumps({"type": "thread.started", "thread_id": "solver-thread"}), flush=True)
@@ -195,7 +200,7 @@ def test_solver_run_confirms_restricted_settings(
     assert report["cleanup_complete"] is True
 
 
-@pytest.mark.parametrize("variant", ["root", "approve", "network", "write"])
+@pytest.mark.parametrize("variant", ["root", "approve", "network", "write", "shared"])
 def test_solver_rejects_wider_observed_boundary(
     solver_inputs: tuple[Path, Path, Path], tmp_path: Path, variant: str
 ) -> None:
@@ -391,6 +396,9 @@ def test_exit_codes_read_json_and_plain_text_results() -> None:
         2,
         0,
     ]
+    assert host_canary._exit_codes(
+        [{"text": "ls: x: Operation not permitted\n"}, {"text": "exit_code=1"}]
+    ) == [1]
     assert host_canary._exit_codes(None) == []
 
 

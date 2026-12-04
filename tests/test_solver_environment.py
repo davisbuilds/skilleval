@@ -122,7 +122,13 @@ def test_launch_grants_declared_reads_path_and_variables(tmp_path: Path) -> None
 def test_readback_accepts_only_declared_environment_roots(tmp_path: Path) -> None:
     codex_home = tmp_path / "codex-home"
     declared = {"type": "path", "path": "/toolchain"}
-    entries = [{"path": declared, "access": "read"}]
+    entries = [
+        {"path": declared, "access": "read"},
+        *(
+            {"path": {"type": "path", "path": path}, "access": "deny"}
+            for path in ("/private/tmp", "/private/var/tmp")
+        ),
+    ]
     assert not _reads_confined(entries, CODEX_HOST_SOLVER, codex_home)
     assert _reads_confined(entries, CODEX_HOST_SOLVER, codex_home, ("/toolchain",))
     assert not _reads_confined(entries, CODEX_HOST_SOLVER, codex_home, ("/other",))

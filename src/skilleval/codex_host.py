@@ -107,6 +107,7 @@ def _permission_tables(
         ":tmpdir": "write",
         **dict.fromkeys(isolation.read_roots, "read"),
         **dict.fromkeys(extra_reads, "read"),
+        **dict.fromkeys(isolation.denied, "deny"),
     }
     if (codex_home / "skills").is_dir():
         grants[str(codex_home / "skills")] = "read"

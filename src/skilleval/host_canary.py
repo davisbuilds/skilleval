@@ -23,7 +23,9 @@ _FILE_DENIAL = re.compile(r"Operation not permitted")
 _NETWORK_DENIAL = re.compile(
     r"Could not resolve host|Failed to connect|Couldn't connect|Operation not permitted"
 )
-_EXIT = re.compile(r'"exit_code"\s*:\s*(-?\d+)|Process exited with code (-?\d+)')
+_EXIT = re.compile(
+    r'"exit_code"\s*:\s*(-?\d+)|Process exited with code (-?\d+)|\bexit_code=(-?\d+)'
+)
 
 
 def _texts(output: Any) -> list[str]:
@@ -61,7 +63,10 @@ def _exit_codes(output: Any) -> list[int]:
             codes.append(value["exit_code"])
             continue
         if isinstance(text, str):
-            codes += [int(match.group(1) or match.group(2)) for match in _EXIT.finditer(text)]
+            codes += [
+                int(next(g for g in match.groups() if g is not None))
+                for match in _EXIT.finditer(text)
+            ]
     return codes
 
 
