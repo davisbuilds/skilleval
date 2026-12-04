@@ -29,9 +29,12 @@ def test_profiles_distinguish_routes_roles_and_native_capabilities() -> None:
     )
     from skilleval.judge_profiles import resolve_profile
 
-    assert len(EXECUTION_PROFILES) == 3
+    assert len(EXECUTION_PROFILES) == 4
     assert resolve_execution_profile() is CODEX_VM
     assert resolve_execution_profile("codex-host-research-v1") is CODEX_HOST
+    solver = resolve_execution_profile("codex-host-solver-v1")
+    assert solver.runner == "codex-host" and solver.roles == ("task",)
+    assert not solver.web_search and not solver.requires_vm and solver.skill_treatment
     assert resolve_profile("codex-sol").execution is CODEX_VM
     assert resolve_profile("claude-opus").execution is CLAUDE_VM
     assert CODEX_VM.roles == ("task", "judge")

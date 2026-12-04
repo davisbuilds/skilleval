@@ -27,6 +27,12 @@ class CodexHostDefaults:
 
 
 @dataclass(frozen=True)
+class HostReadIsolation:
+    permission_profile: str = "solver"
+    read_roots: tuple[str, ...] = ("/opt/homebrew", "/usr/local")
+
+
+@dataclass(frozen=True)
 class ExecutionProfile:
     name: str
     harness: Literal["codex", "claude-code"]
@@ -37,6 +43,7 @@ class ExecutionProfile:
     skill_treatment: bool
     broker_requests: bool
     codex_host_defaults: CodexHostDefaults | None = None
+    host_isolation: HostReadIsolation | None = None
 
     def host_defaults(self) -> CodexHostDefaults:
         if self.codex_host_defaults is None:
@@ -52,6 +59,11 @@ class ExecutionProfile:
             "context": "fresh HOME and CODEX_HOME; managed auth-only symlink",
             "provider_and_compaction": "native defaults",
             **asdict(self.host_defaults()),
+            **(
+                {"read_isolation": asdict(self.host_isolation)}
+                if self.host_isolation is not None
+                else {}
+            ),
         }
 
 
@@ -76,6 +88,20 @@ CODEX_HOST = ExecutionProfile(
     broker_requests=False,
     codex_host_defaults=CodexHostDefaults(),
 )
+CODEX_HOST_SOLVER = ExecutionProfile(
+    name="codex-host-solver-v1",
+    harness="codex",
+    runner="codex-host",
+    roles=("task",),
+    requires_vm=False,
+    web_search=False,
+    skill_treatment=True,
+    broker_requests=False,
+    codex_host_defaults=CodexHostDefaults(
+        approval_policy="never", approvals_reviewer="user", network_access=False
+    ),
+    host_isolation=HostReadIsolation(),
+)
 CLAUDE_VM = ExecutionProfile(
     name="host-claude-subscription-vm-tools-v1",
     harness="claude-code",
@@ -87,7 +113,7 @@ CLAUDE_VM = ExecutionProfile(
     broker_requests=False,
 )
 EXECUTION_PROFILES = MappingProxyType(
-    {profile.name: profile for profile in (CODEX_VM, CODEX_HOST, CLAUDE_VM)}
+    {profile.name: profile for profile in (CODEX_VM, CODEX_HOST, CODEX_HOST_SOLVER, CLAUDE_VM)}
 )
 
 

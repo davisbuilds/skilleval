@@ -1,4 +1,4 @@
-"""Native host research execution with private, disposable context."""
+"""Native host Codex execution with private, disposable context."""
 
 from __future__ import annotations
 
@@ -13,7 +13,12 @@ from skilleval import codex_host, evidence, runner
 from skilleval.accounting import PriceSchedule, normalize_codex_usage
 from skilleval.budgets import native_deadline
 from skilleval.errors import SkillEvalError
-from skilleval.execution_profiles import CODEX_EFFORTS, CODEX_HOST
+from skilleval.execution_profiles import (
+    CODEX_EFFORTS,
+    CODEX_HOST,
+    CODEX_HOST_SOLVER,
+    ExecutionProfile,
+)
 from skilleval.harnesses.codex import parse_codex_jsonl
 from skilleval.identity import file_digest
 from skilleval.lifecycle import LifecycleInterruptedError, interrupt_scope
@@ -32,7 +37,13 @@ MAX_FILES = 10_000
 
 
 def _effective_settings(
-    summary: dict[str, Any], thread: str | None, work: Path, model: str, effort: str
+    summary: dict[str, Any],
+    thread: str | None,
+    work: Path,
+    model: str,
+    effort: str,
+    profile: ExecutionProfile = CODEX_HOST,
+    codex_home: Path | None = None,
 ) -> dict[str, Any]:
     contexts = (
         [row for row in summary.get("turn_contexts", []) if row.get("thread_id") == thread]
@@ -40,7 +51,7 @@ def _effective_settings(
         else []
     )
     metadata = [row for row in summary.get("session_metadata", []) if row.get("id") == thread]
-    defaults = CODEX_HOST.host_defaults()
+    defaults = profile.host_defaults()
     reasons = []
     if not contexts or not metadata or summary.get("parse_errors"):
         return {"status": "unavailable", "reasons": ["matched native settings evidence incomplete"]}
@@ -66,6 +77,8 @@ def _effective_settings(
             {"type": "special", "value": {"kind": "slash_tmp"}},
             {"type": "special", "value": {"kind": "tmpdir"}},
         ]
+        if profile.host_isolation is not None:
+            allowed = [allowed[0], allowed[2]]
         if (
             permissions.get("type") != "managed"
             or filesystem.get("type") != "restricted"
@@ -75,12 +88,59 @@ def _effective_settings(
             or any(value not in allowed for value in writes)
         ):
             reasons.append("native filesystem or network permissions differ from baseline")
+        if profile.host_isolation is not None and not _reads_confined(entries, profile, codex_home):
+            reasons.append("native read permissions exceed the isolation allowlist")
     return {
         "status": "mismatch" if reasons else "matched",
         "reasons": sorted(set(reasons)),
         "thread_id": thread,
         "basis": "native session_meta and turn_context readback",
         "unobserved": ["service tier", "hosted search configuration", "provider billing"],
+    }
+
+
+def _reads_confined(entries: list[Any], profile: ExecutionProfile, codex_home: Path | None) -> bool:
+    isolation = profile.host_isolation
+    if isolation is None or codex_home is None:
+        return False
+    allowed = [
+        {"type": "special", "value": {"kind": "minimal"}},
+        *({"type": "path", "path": root} for root in isolation.read_roots),
+        {"type": "path", "path": str(codex_home / "skills")},
+    ]
+    helper = str(codex_home / "tmp") + "/"
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("access") != "read":
+            continue
+        path = entry.get("path")
+        if path in allowed:
+            continue
+        if (
+            isinstance(path, dict)
+            and path.get("type") == "path"
+            and isinstance(path.get("path"), str)
+            and path["path"].startswith(helper)
+            and ".." not in Path(path["path"]).parts
+        ):
+            continue
+        return False
+    return True
+
+
+def _boundary(profile: ExecutionProfile) -> dict[str, str]:
+    if profile.host_isolation is None:
+        return {
+            "artifact_provenance": "host-native research workspace and native client records",
+            "authority": "native workspace-write with network and automatic approval review",
+            "context_boundary": "fresh discovery context; not filesystem read isolation",
+        }
+    return {
+        "artifact_provenance": "host-native solver workspace and native client records",
+        "authority": "native workspace-write without network or approval escalation",
+        "context_boundary": (
+            "fresh discovery context; native sandbox reads limited to the workspace, "
+            "toolchain roots, platform minimum and installed skill"
+        ),
     }
 
 
@@ -145,10 +205,21 @@ def _collect(work: Path, context: Path, output: Path) -> dict[str, Any]:
     }
 
 
-def run_host_research(
+def run_host_research(input_bundle: Path, output: Path, **kwargs: Any) -> dict[str, Any]:
+    """Run trusted research work through native Codex with ordinary host reads."""
+    return run_host_task(input_bundle, output, profile=CODEX_HOST, **kwargs)
+
+
+def run_host_solver(input_bundle: Path, output: Path, **kwargs: Any) -> dict[str, Any]:
+    """Run an imported-code task through native Codex with read-restricted context."""
+    return run_host_task(input_bundle, output, profile=CODEX_HOST_SOLVER, **kwargs)
+
+
+def run_host_task(
     input_bundle: Path,
     output: Path,
     *,
+    profile: ExecutionProfile,
     prompt: str,
     codex_binary: Path,
     model: str,
@@ -163,11 +234,7 @@ def run_host_research(
     expected_identity: dict[str, Any] | None = None,
     expected_digest: str | None = None,
 ) -> dict[str, Any]:
-    """Run trusted research work through native Codex; imported-code tasks use the VM.
-
-    Fresh context prevents ambient discovery, not deliberate host reads. The
-    native client retains its own authentication, network and sandbox behavior.
-    """
+    """Run one native host Codex attempt under the selected profile's boundary."""
     if (
         not isinstance(prompt, str)
         or not prompt.strip()
@@ -181,14 +248,16 @@ def run_host_research(
         or (skill_bundle is None) != (skill_digest is None)
         or (arm == "available") != (skill_bundle is not None)
         or (price_schedule is not None and price_schedule.model != model)
+        or (profile.host_isolation is not None and web_search)
+        or profile.runner != "codex-host"
     ):
-        raise SkillEvalError("invalid native research invocation")
+        raise SkillEvalError("invalid native host invocation")
     deadline = native_deadline("repair", native_timeout_seconds)
     input_bundle, output = evidence._paths(input_bundle, output)
     digest = expected_digest or file_digest(input_bundle / "manifest.json")
     manifest, files = _snapshot_files(input_bundle, digest)
     check_task_baseline(input_bundle)
-    identity = host_identity(codex_binary)
+    identity = host_identity(codex_binary, profile)
     if expected_identity is not None and identity != expected_identity:
         raise SkillEvalError("native research host identity changed after study preparation")
     binary = Path(identity["codex_binary"])
@@ -211,7 +280,7 @@ def run_host_research(
         "schema_version": 1,
         "kind": "skilleval-native-run",
         "mode": "repair",
-        "execution_profile": codex_host.EXECUTION_PROFILE,
+        "execution_profile": profile.name,
         "harness": "codex",
         "status": "partial",
         "scope": "development-only",
@@ -235,10 +304,8 @@ def run_host_research(
         "provider_requests": "unknown",
         "provider_reconciliation": "unavailable-native-subscription",
         "usage": None,
-        "artifact_provenance": "host-native research workspace and native client records",
         "capture_policy": "codex-exec-native-host-v1",
-        "authority": "native workspace-write with network and automatic approval review",
-        "context_boundary": "fresh discovery context; not filesystem read isolation",
+        **_boundary(profile),
         "cleanup_complete": False,
     }
     runner._exclusive(output / "prompt.txt", prompt.encode())
@@ -268,6 +335,7 @@ def run_host_research(
                 model=model,
                 effort=effort,
                 web_search=web_search,
+                profile=profile,
             )
             runner._exclusive(
                 output / "launch.json", runner._json({"argv": argv, "environment": environment})
@@ -314,6 +382,8 @@ def run_host_research(
                     context / "work",
                     model,
                     effort,
+                    profile,
+                    context / "codex-home",
                 )
                 if (
                     parsed["execution_status"] == "completed"
@@ -333,7 +403,7 @@ def run_host_research(
             report["commands_omitted"] = report["command_count"] - len(report["commands"])
             evidence.verify(input_bundle, digest)
             report["original_input_unchanged"] = True
-            if host_identity(binary) != identity:
+            if host_identity(binary, profile) != identity:
                 raise SkillEvalError("native executable or launch policy changed during research")
             process = report.get("process", {})
             if (

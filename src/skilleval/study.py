@@ -27,7 +27,7 @@ from skilleval.efficiency import efficiency_ledger, pair_efficiency
 from skilleval.errors import SkillEvalError
 from skilleval.execution_profiles import (
     CODEX_EFFORTS,
-    CODEX_HOST,
+    EXECUTION_PROFILES,
     ExecutionProfile,
     resolve_execution_profile,
 )
@@ -37,6 +37,10 @@ from skilleval.identity import file_digest, object_digest, snapshot_identity
 from skilleval.lifecycle import LifecycleInterruptedError, interrupt_scope
 from skilleval.qualification import _image_archive
 from skilleval.treatments import _verified_skill, check_task_baseline
+
+HOST_PROFILES = frozenset(
+    name for name, profile in EXECUTION_PROFILES.items() if profile.runner == "codex-host"
+)
 
 
 class StudyTask(Record):
@@ -75,7 +79,7 @@ class StudySpec(Record):
     tasks: tuple[StudyTask, ...] = Field(min_length=1, max_length=100)
     skill_bundle: str = Field(min_length=1)
     skill_sha256: Digest
-    execution_profile: Literal["codex-host-research-v1"] | None = Field(
+    execution_profile: Literal["codex-host-research-v1", "codex-host-solver-v1"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     codex_binary: str | None = Field(
@@ -137,6 +141,8 @@ class StudySpec(Record):
                 raise ValueError("host research does not use VM, catalog or admission inputs")
             if self.max_requests_per_attempt is not None:
                 raise ValueError("host research has no broker request budget")
+            if self.execution.host_isolation is not None and self.web_search:
+                raise ValueError("read-restricted host solvers cannot enable web search")
             if any(task.mode != "repair" or task.package is not None for task in self.tasks):
                 raise ValueError("host research requires unpackaged document-output snapshots")
         elif (
@@ -350,7 +356,7 @@ def prepare_study(spec: StudySpec, destination: Path) -> dict[str, Any]:
         from skilleval.codex_runner import host_identity
 
         assert spec.codex_binary is not None
-        identity = host_identity(Path(spec.codex_binary))
+        identity = host_identity(Path(spec.codex_binary), spec.execution)
     else:
         assert spec.runtime is not None
         identity = snapshot_identity(spec.runtime)
@@ -444,7 +450,7 @@ def _plan(path: Path, expected: str) -> tuple[dict[str, Any], StudySpec]:
     ):
         raise SkillEvalError("legacy study plans cannot select host execution")
     if host and (
-        value.get("execution_profile") != CODEX_HOST.name
+        value.get("execution_profile") not in HOST_PROFILES
         or data.get("execution_profile") != value["execution_profile"]
         or any(key not in data for key in ("codex_binary", "native_timeout_seconds", "web_search"))
         or any(
@@ -537,7 +543,7 @@ def _dispatch_check(
         from skilleval.codex_runner import host_identity
 
         assert spec.codex_binary is not None
-        identity = host_identity(Path(spec.codex_binary))
+        identity = host_identity(Path(spec.codex_binary), spec.execution)
     else:
         assert spec.runtime is not None
         identity = snapshot_identity(spec.runtime)
@@ -734,7 +740,7 @@ def _terminal(
 def _clean_native(native: Path) -> bool:
     receipt_path = native / "native-run.json"
     receipt = _document(receipt_path) if receipt_path.exists() else {}
-    if receipt.get("execution_profile") == CODEX_HOST.name:
+    if receipt.get("execution_profile") in HOST_PROFILES:
         context = receipt.get("host_context_path")
         return receipt.get("cleanup_complete") is True and (
             context is None or (isinstance(context, str) and not os.path.lexists(context))
@@ -742,8 +748,7 @@ def _clean_native(native: Path) -> bool:
     dispatch = native.parent / "dispatch.json"
     if (
         dispatch.exists()
-        and _document(dispatch).get("native_expected", {}).get("execution_profile")
-        == CODEX_HOST.name
+        and _document(dispatch).get("native_expected", {}).get("execution_profile") in HOST_PROFILES
     ):
         return not native.exists()
     if not (native / "recovery.json").exists():
@@ -957,10 +962,13 @@ def run_study(
                 error = None
                 try:
                     if spec.execution.runner == "codex-host":
-                        from skilleval.codex_runner import run_host_research
+                        if spec.execution.host_isolation is not None:
+                            from skilleval.codex_runner import run_host_solver as run_host
+                        else:
+                            from skilleval.codex_runner import run_host_research as run_host
 
                         assert spec.codex_binary is not None
-                        report = run_host_research(
+                        report = run_host(
                             Path(task.input_bundle),
                             path / "native",
                             prompt=prompt,
