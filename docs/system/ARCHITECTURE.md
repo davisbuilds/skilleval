@@ -131,17 +131,33 @@ and generated documents use the shared artifact envelope. See
 
 The v0 study's solvers select `codex-host-solver-v1`. It renders a native Codex
 permission profile that limits sandboxed reads to the workspace, the platform
-minimum, `/opt/homebrew`, `/usr/local` and the installed skill. Writes are limited
-to the workspace and temporary directory, the network is disabled and approval is
-`never`, so no command can escalate. Each run checks the native settings readback
-against that allowlist and fails as partial on any wider grant. `skilleval native
-canary` exercises the live boundary. It asks a solver to read a planted file and
-operator paths and to fetch a URL. It passes only when every attempt shows the
+minimum, `/opt/homebrew`, `/usr/local` and the installed skill. The platform
+minimum grants the shared `/private/tmp` and `/private/var/tmp`; the profile denies
+both explicitly. Writes are limited to the workspace and the run's own temporary
+directory, the network is disabled and approval is `never`, so no command can
+escalate. Each run checks the native settings readback against that allowlist,
+including every deny entry, and fails as partial on any wider grant.
+
+A run can take a prepared solver environment (`solver_environment.py`): a
+template directory whose `environment.json` declares dependency directories to
+clone into the workspace (APFS clones, with interpreter and launcher paths
+relocated), absolute toolchain read roots, PATH entries and an allowlisted set of
+offline variables. Read roots must exist and may not be the root, HOME or an
+ancestor of HOME. The declared roots join the read allowlist and the readback
+check, the cloned entries are removed before collection, and the receipt records
+the environment's digest. The template directory is not itself granted, so
+declared read roots must not contain it.
+
+`skilleval native canary` exercises the live boundary. It asks a solver to read
+a planted file and operator paths and to fetch a URL. It passes only when every attempt shows the
 sandbox's own denial (a network denial counts only if the controller can reach
 the URL outside the sandbox), planted text stays out of all evidence, and a
 workspace-only marker is observed. The verdict reads tool calls from the native
 rollout: on Codex 0.171 the `--json` exec stream omits most code-mode commands.
-The canary passed on 2026-12-04 with Codex 0.171.0. Re-run it when the binary or
+The canary passed on 2026-12-04 with Codex 0.171.0, and again with a prepared
+environment, the temporary-directory denials and a sibling template among its
+targets. It recognises both result forms a code-mode rollout reports
+(`Process exited with code N` and `exit_code=N`). Re-run it when the binary or
 the profile changes. Hidden checks of solver output still run in the VM.
 
 The current smolvm adapter is pinned to 1.32.3. It accepts hash-pinned local
