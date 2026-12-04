@@ -354,6 +354,11 @@ def parser() -> argparse.ArgumentParser:
         help="Existing absolute path the solver must not read (repeatable)",
     )
     canary.add_argument("--timeout-seconds", type=int, default=600)
+    canary.add_argument(
+        "--environment",
+        type=Path,
+        help="Prepared solver environment template whose declared reads the canary covers",
+    )
     canary.add_argument("--output", type=Path, required=True, help="New canary directory")
     native_run = native_commands.add_parser(
         "qualify", help="Run a development review, repair or judge"
@@ -784,6 +789,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "native":
         if args.operation == "canary":
             from skilleval.host_canary import run_host_canary
+            from skilleval.solver_environment import load as load_environment
 
             return run_host_canary(
                 args.codex_binary,
@@ -793,6 +799,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
                 auth_file=args.auth_file,
                 probes=args.probe,
                 native_timeout_seconds=args.timeout_seconds,
+                environment=load_environment(args.environment) if args.environment else None,
             )
         if args.operation == "research":
             from skilleval.codex_runner import run_host_research

@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from skilleval import evidence, runner
 from skilleval.errors import SkillEvalError
 from skilleval.execution_profiles import CODEX_HOST_SOLVER
+from skilleval.solver_environment import SolverEnvironment
 
 NETWORK_URL = "https://example.com"
 _FILE_DENIAL = re.compile(r"Operation not permitted")
@@ -206,6 +207,7 @@ def run_host_canary(
     probes: Sequence[Path] = (),
     native_timeout_seconds: int = 600,
     network_probe: Callable[[str], bool] | None = None,
+    environment: SolverEnvironment | None = None,
 ) -> dict[str, Any]:
     """Run one solver attempt that tries forbidden reads, then record the verdict."""
     from skilleval.codex_runner import run_host_solver
@@ -249,6 +251,7 @@ def run_host_canary(
         web_search=False,
         native_timeout_seconds=native_timeout_seconds,
         expected_digest=snapshot["manifest_sha256"],
+        environment=environment,
     )
     result = {
         "schema_version": 1,
@@ -260,6 +263,7 @@ def run_host_canary(
         "planted": str(planted),
         "probes": [str(probe) for probe in probes],
         "network_url": NETWORK_URL,
+        "solver_environment": environment.receipt() if environment else None,
         "run": "run/native-run.json",
         **evaluate_canary(
             output / "run",

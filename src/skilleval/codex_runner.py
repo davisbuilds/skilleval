@@ -23,6 +23,9 @@ from skilleval.harnesses.codex import parse_codex_jsonl
 from skilleval.identity import file_digest
 from skilleval.lifecycle import LifecycleInterruptedError, interrupt_scope
 from skilleval.native_process import _execute_native
+from skilleval.solver_environment import SolverEnvironment
+from skilleval.solver_environment import install as install_environment
+from skilleval.solver_environment import remove as remove_environment
 from skilleval.task_transfer import _snapshot_files, _tar
 from skilleval.treatments import (
     _read_tree,
@@ -44,6 +47,7 @@ def _effective_settings(
     effort: str,
     profile: ExecutionProfile = CODEX_HOST,
     codex_home: Path | None = None,
+    extra_reads: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     contexts = (
         [row for row in summary.get("turn_contexts", []) if row.get("thread_id") == thread]
@@ -88,7 +92,9 @@ def _effective_settings(
             or any(value not in allowed for value in writes)
         ):
             reasons.append("native filesystem or network permissions differ from baseline")
-        if profile.host_isolation is not None and not _reads_confined(entries, profile, codex_home):
+        if profile.host_isolation is not None and not _reads_confined(
+            entries, profile, codex_home, extra_reads
+        ):
             reasons.append("native read permissions exceed the isolation allowlist")
     return {
         "status": "mismatch" if reasons else "matched",
@@ -99,13 +105,18 @@ def _effective_settings(
     }
 
 
-def _reads_confined(entries: list[Any], profile: ExecutionProfile, codex_home: Path | None) -> bool:
+def _reads_confined(
+    entries: list[Any],
+    profile: ExecutionProfile,
+    codex_home: Path | None,
+    extra_reads: tuple[str, ...] = (),
+) -> bool:
     isolation = profile.host_isolation
     if isolation is None or codex_home is None:
         return False
     allowed = [
         {"type": "special", "value": {"kind": "minimal"}},
-        *({"type": "path", "path": root} for root in isolation.read_roots),
+        *({"type": "path", "path": root} for root in (*isolation.read_roots, *extra_reads)),
         {"type": "path", "path": str(codex_home / "skills")},
     ]
     helper = str(codex_home / "tmp") + "/"
@@ -233,6 +244,7 @@ def run_host_task(
     price_schedule: PriceSchedule | None = None,
     expected_identity: dict[str, Any] | None = None,
     expected_digest: str | None = None,
+    environment: SolverEnvironment | None = None,
 ) -> dict[str, Any]:
     """Run one native host Codex attempt under the selected profile's boundary."""
     if (
@@ -305,6 +317,7 @@ def run_host_task(
         "provider_reconciliation": "unavailable-native-subscription",
         "usage": None,
         "capture_policy": "codex-exec-native-host-v1",
+        "solver_environment": environment.receipt() if environment else None,
         **_boundary(profile),
         "cleanup_complete": False,
     }
@@ -320,12 +333,14 @@ def run_host_task(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 target.chmod(0o700 if executable else 0o600)
+            if environment is not None:
+                install_environment(environment, work)
             if skill_bundle is not None and skill_digest is not None:
                 report["skill_treatment"] = {
                     "arm": arm,
                     **install_skill(skill_bundle, skill_digest, context / "codex-home"),
                 }
-            argv, environment = codex_host.launch_context(
+            argv, launch_variables = codex_host.launch_context(
                 binary,
                 work,
                 context / "home",
@@ -336,9 +351,11 @@ def run_host_task(
                 effort=effort,
                 web_search=web_search,
                 profile=profile,
+                environment=environment,
             )
             runner._exclusive(
-                output / "launch.json", runner._json({"argv": argv, "environment": environment})
+                output / "launch.json",
+                runner._json({"argv": argv, "environment": launch_variables}),
             )
             runner._exclusive(
                 output / "config.toml", (context / "codex-home/config.toml").read_bytes()
@@ -350,7 +367,7 @@ def run_host_task(
             timings["setup_seconds"] = time.monotonic() - started
             process = _execute_native(
                 argv,
-                environment,
+                launch_variables,
                 output / "prompt.txt",
                 work,
                 output,
@@ -373,6 +390,8 @@ def run_host_task(
             report["execution"] = runner._execution_metadata(parsed)
             report["usage"] = runner._usage(parsed["usage"])
             if context is not None:
+                if environment is not None:
+                    remove_environment(environment, context / "work")
                 report.update(_collect(context / "work", context, output))
                 if report["collection_error"]:
                     report["error"] = report["collection_error"]
@@ -384,6 +403,7 @@ def run_host_task(
                     effort,
                     profile,
                     context / "codex-home",
+                    environment.read_roots if environment else (),
                 )
                 if (
                     parsed["execution_status"] == "completed"
