@@ -60,11 +60,10 @@ narrows the project to one credible ON/OFF result for one skill before any
 further breadth. The decision record owns the v0 design, the frozen subsystems
 and their revisit triggers. Work in this order:
 
-1. **Host-native repair route and canary.** Run Codex solvers on the host with a
-   disposable HOME/CODEX_HOME and a fresh workspace, reusing the existing
-   native-context controls. Plant markers in operator configuration, a sibling
-   checkout and the data store, plus a known-positive marker in the workspace's
-   instructions. If the canary fails, keep the VM route and shrink v0.
+1. **Host-native repair route and canary.** `codex-host-solver-v1` runs Codex
+   solvers on the host with fresh context and a read-restricted native sandbox.
+   Its live canary passed on 2026-12-04 with Codex 0.171.0. Hidden checks still
+   run in the VM; moving them to the host is part of the task screen.
 2. **Task screen.** Choose about 15 real bug fixes with fail-to-pass tests under a
    written selection rule: 3 for development and about 12 frozen for evaluation.
    Keep rejected candidates and reasons. Select on task properties, never on arm
