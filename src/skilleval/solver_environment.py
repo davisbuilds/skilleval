@@ -144,34 +144,63 @@ def _relocate(root: Path, old: bytes, new: bytes) -> None:
                 path.write_bytes(data.replace(old, new))
 
 
-def install(environment: SolverEnvironment, work: Path) -> None:
+def install(environment: SolverEnvironment, work: Path) -> tuple[str, ...]:
     """Clone prepared entries into the workspace and point launchers at their new home."""
     old = str(environment.template).encode()
     new = str(work).encode()
-    for entry in environment.entries:
-        source = environment.template / entry
-        target = work / entry
-        if target.exists() or target.is_symlink():
-            raise SkillEvalError("solver environment entry collides with task files")
-        target.parent.mkdir(parents=True, exist_ok=True)
+    installed: list[str] = []
+    try:
+        for entry in environment.entries:
+            source = environment.template / entry
+            target = work / entry
+            if target.exists() or target.is_symlink():
+                raise SkillEvalError("solver environment entry collides with task files")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            installed.append(entry)
+            try:
+                subprocess.run(
+                    ["/bin/cp", "-cR", str(source), str(target)],
+                    check=True,
+                    capture_output=True,
+                    timeout=600,
+                )
+            except (OSError, subprocess.SubprocessError):
+                _remove_entry(work, entry)
+                shutil.copytree(source, target, symlinks=True)
+            _relocate(target, old, new)
+    except BaseException:
+        remove(work, installed)
+        raise
+    return tuple(installed)
+
+
+def _remove_entry(work: Path, entry: str) -> bool:
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    *parents, name = PurePosixPath(entry).parts
+    directory = os.open(work, flags)
+    try:
+        for part in parents:
+            try:
+                child = os.open(part, flags, dir_fd=directory)
+            except FileNotFoundError:
+                return True
+            except OSError:
+                return False
+            os.close(directory)
+            directory = child
         try:
-            subprocess.run(
-                ["/bin/cp", "-cR", str(source), str(target)],
-                check=True,
-                capture_output=True,
-                timeout=600,
-            )
-        except (OSError, subprocess.SubprocessError):
-            shutil.rmtree(target, ignore_errors=True)
-            shutil.copytree(source, target, symlinks=True)
-        _relocate(target, old, new)
+            info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        except FileNotFoundError:
+            return True
+        if stat.S_ISDIR(info.st_mode):
+            shutil.rmtree(name, dir_fd=directory)
+        else:
+            os.unlink(name, dir_fd=directory)
+        return True
+    finally:
+        os.close(directory)
 
 
-def remove(environment: SolverEnvironment, work: Path) -> None:
-    """Delete cloned entries so artifact collection holds only task files."""
-    for entry in environment.entries:
-        target = work / entry
-        if target.is_symlink():
-            target.unlink()
-        elif target.exists():
-            shutil.rmtree(target)
+def remove(work: Path, entries: tuple[str, ...] | list[str]) -> list[str]:
+    """Delete installed entries without following links; return entries refused."""
+    return [entry for entry in reversed(entries) if not _remove_entry(work, entry)][::-1]

@@ -152,6 +152,11 @@ for line in prompt.splitlines():
             "aggregated_output": line.split()[0] + ": Operation not permitted\\n",
             "exit_code": 1, "status": "failed"}
         print(json.dumps({"type": "item.completed", "item": item}), flush=True)
+for line in prompt.splitlines():
+    if line.startswith("RELINK "):
+        import shutil
+        shutil.rmtree(work / "frontend")
+        (work / "frontend").symlink_to(line.split(" ", 1)[1])
 (work / "fix.txt").write_text("repaired\\n")
 final = pathlib.Path(sys.argv[sys.argv.index("-o") + 1])
 final.write_text("Done. Marker: " + marker + "\\n")

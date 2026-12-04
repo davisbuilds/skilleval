@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tarfile
 import tomllib
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 from test_host_solver import SOLVER_FAKE, solver_inputs  # noqa: F401
 
-from skilleval import codex_host
+from skilleval import codex_host, evidence
 from skilleval import solver_environment as task_environment
 from skilleval.codex_runner import _reads_confined, run_host_solver
 from skilleval.errors import SkillEvalError
@@ -53,7 +54,8 @@ def test_install_clones_entries_and_relocates_launchers(tmp_path: Path) -> None:
     environment = task_environment.load(_template(tmp_path))
     work = tmp_path / "work"
     work.mkdir()
-    task_environment.install(environment, work)
+    installed = task_environment.install(environment, work)
+    assert installed == (".venv", "frontend/node_modules")
     site = work / ".venv/lib/python3.12/site-packages"
     assert (site / "_project.pth").read_text() == f"{work}/src\n"
     assert str(work / "p") in (site / "__editable___project_finder.py").read_text()
@@ -67,7 +69,7 @@ def test_install_clones_entries_and_relocates_launchers(tmp_path: Path) -> None:
         .read_text()
         .startswith(f"#!{tmp_path / 'template'}")
     )
-    task_environment.remove(environment, work)
+    assert task_environment.remove(work, installed) == []
     assert not (work / ".venv").exists() and not (work / "frontend/node_modules").exists()
     assert (work / "frontend").is_dir()
 
@@ -159,3 +161,92 @@ def test_solver_run_records_environment_and_collects_only_task_files(
         paths = archive.getnames()
     assert "task/fix.txt" in paths
     assert not any(".venv" in path or "node_modules" in path for path in paths)
+
+
+def test_remove_never_follows_solver_planted_links(tmp_path: Path) -> None:
+    environment = task_environment.load(_template(tmp_path))
+    work = tmp_path / "work"
+    work.mkdir()
+    installed = task_environment.install(environment, work)
+    outside = tmp_path / "outside"
+    (outside / "node_modules").mkdir(parents=True)
+    (outside / "node_modules/keep.js").write_text("operator data")
+    (outside / ".venv").mkdir()
+    (outside / ".venv/keep").write_text("operator data")
+    task_environment._remove_entry(work, "frontend/node_modules")
+    (work / "frontend").rmdir()
+    (work / "frontend").symlink_to(outside)
+    task_environment._remove_entry(work, ".venv")
+    (work / ".venv").symlink_to(outside / ".venv")
+    refused = task_environment.remove(work, installed)
+    assert refused == ["frontend/node_modules"]
+    assert (outside / "node_modules/keep.js").read_text() == "operator data"
+    assert (outside / ".venv/keep").read_text() == "operator data"
+    assert not (work / ".venv").is_symlink() and not (work / ".venv").exists()
+
+
+def test_failed_install_keeps_task_files_and_removes_its_own_clones(tmp_path: Path) -> None:
+    template = _template(tmp_path, entries=[".venv", "deps"])
+    (template / "deps").mkdir()
+    environment = task_environment.load(template)
+    work = tmp_path / "work"
+    (work / "deps").mkdir(parents=True)
+    (work / "deps/task.txt").write_text("task data")
+    with pytest.raises(SkillEvalError, match="collides"):
+        task_environment.install(environment, work)
+    assert (work / "deps/task.txt").read_text() == "task data"
+    assert not (work / ".venv").exists()
+
+
+def test_solver_run_retains_task_files_when_environment_setup_fails(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    (source / "deps").mkdir(parents=True)
+    (source / "deps/task.txt").write_text("task data\n")
+    bundle = tmp_path / "input"
+    evidence.snapshot(source, bundle)
+    auth = tmp_path / "owner-auth.json"
+    auth.write_text("opaque")
+    fake = tmp_path / "codex"
+    fake.write_text(f"#!{sys.executable}\n" + SOLVER_FAKE)
+    fake.chmod(0o700)
+    template = _template(tmp_path, entries=[".venv", "deps"])
+    (template / "deps").mkdir()
+    report = run_host_solver(
+        bundle,
+        tmp_path / "run",
+        prompt="Fix the bug.",
+        codex_binary=fake,
+        auth_file=auth,
+        model="gpt-6-luna",
+        web_search=False,
+        expected_digest=file_digest(bundle / "manifest.json"),
+        environment=task_environment.load(template),
+    )
+    assert "collides" in report["error"]
+    with tarfile.open(tmp_path / "run/artifacts.tar") as archive:
+        assert "task/deps/task.txt" in archive.getnames()
+
+
+def test_solver_run_refuses_cleanup_through_a_planted_link(
+    solver_inputs: tuple[Path, Path, Path],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    bundle, fake, auth = solver_inputs
+    outside = tmp_path / "outside"
+    (outside / "node_modules").mkdir(parents=True)
+    (outside / "node_modules/keep.js").write_text("operator data")
+    report = run_host_solver(
+        bundle,
+        tmp_path / "run",
+        prompt=f"Fix the bug.\nRELINK {outside}\n",
+        codex_binary=fake,
+        auth_file=auth,
+        model="gpt-6-luna",
+        web_search=False,
+        expected_digest=file_digest(bundle / "manifest.json"),
+        environment=task_environment.load(_template(tmp_path)),
+    )
+    assert (outside / "node_modules/keep.js").read_text() == "operator data"
+    assert report["environment_cleanup_refused"] == ["frontend/node_modules"]
+    assert report["status"] != "completed"
+    assert report["error"]

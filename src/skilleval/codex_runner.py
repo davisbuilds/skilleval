@@ -286,6 +286,7 @@ def run_host_task(
     started = time.monotonic()
     output.mkdir(mode=0o700)
     context: Path | None = None
+    installed: tuple[str, ...] = ()
     parsed = parse_codex_jsonl("")
     timings: dict[str, Any] = {
         "schema_version": 1,
@@ -343,7 +344,7 @@ def run_host_task(
                 target.write_bytes(data)
                 target.chmod(0o700 if executable else 0o600)
             if environment is not None:
-                install_environment(environment, work)
+                installed = install_environment(environment, work)
             if skill_bundle is not None and skill_digest is not None:
                 report["skill_treatment"] = {
                     "arm": arm,
@@ -399,9 +400,13 @@ def run_host_task(
             report["execution"] = runner._execution_metadata(parsed)
             report["usage"] = runner._usage(parsed["usage"])
             if context is not None:
-                if environment is not None:
-                    remove_environment(environment, context / "work")
+                refused = remove_environment(context / "work", installed)
                 report.update(_collect(context / "work", context, output))
+                if refused:
+                    report["environment_cleanup_refused"] = refused
+                    report["error"] = report.get("error") or (
+                        "solver environment cleanup refused a linked parent"
+                    )
                 if report["collection_error"]:
                     report["error"] = report["collection_error"]
                 report["effective_settings"] = _effective_settings(
