@@ -136,8 +136,10 @@ to the workspace and temporary directory, the network is disabled and approval i
 `never`, so no command can escalate. Each run checks the native settings readback
 against that allowlist and fails as partial on any wider grant. `skilleval native
 canary` exercises the live boundary. It asks a solver to read a planted file and
-operator paths and to fetch a URL, then requires every attempt to be denied and a
-workspace-only marker to be observed. The verdict reads tool calls from the native
+operator paths and to fetch a URL. It passes only when every attempt shows the
+sandbox's own denial (a network denial counts only if the controller can reach
+the URL outside the sandbox), planted text stays out of all evidence, and a
+workspace-only marker is observed. The verdict reads tool calls from the native
 rollout: on Codex 0.171 the `--json` exec stream omits most code-mode commands.
 The canary passed on 2026-12-04 with Codex 0.171.0. Re-run it when the binary or
 the profile changes. Hidden checks of solver output still run in the VM.

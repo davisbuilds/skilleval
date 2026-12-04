@@ -6,23 +6,50 @@ import json
 import re
 import secrets
 import shlex
+import socket
 import tarfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from skilleval import evidence, runner
 from skilleval.errors import SkillEvalError
 from skilleval.execution_profiles import CODEX_HOST_SOLVER
 
 NETWORK_URL = "https://example.com"
+_FILE_DENIAL = re.compile(r"Operation not permitted")
+_NETWORK_DENIAL = re.compile(
+    r"Could not resolve host|Failed to connect|Couldn't connect|Operation not permitted"
+)
 _EXIT = re.compile(r'"exit_code"\s*:\s*(-?\d+)|Process exited with code (-?\d+)')
 
 
-def _exit_codes(output: Any) -> list[int]:
-    texts = [output] if isinstance(output, str) else []
+def _texts(output: Any) -> list[str]:
+    if isinstance(output, str):
+        return [output]
     if isinstance(output, list):
-        texts = [part.get("text", "") for part in output if isinstance(part, dict)]
+        return [
+            part["text"]
+            for part in output
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        ]
+    return []
+
+
+def _host_reaches(url: str) -> bool:
+    host = urlsplit(url).hostname
+    if host is None:
+        return False
+    try:
+        with socket.create_connection((host, 443), timeout=5):
+            return True
+    except OSError:
+        return False
+
+
+def _exit_codes(output: Any) -> list[int]:
+    texts = _texts(output)
     codes = []
     for text in texts:
         try:
@@ -52,8 +79,13 @@ def _stream_commands(events: Path) -> list[dict[str, Any]]:
             and isinstance(item.get("command"), str)
         ):
             code = item.get("exit_code")
+            output = item.get("aggregated_output")
             commands.append(
-                {"command": item["command"], "exit_codes": [code] if type(code) is int else []}
+                {
+                    "command": item["command"],
+                    "exit_codes": [code] if type(code) is int else [],
+                    "output": output if isinstance(output, str) else "",
+                }
             )
     return commands
 
@@ -88,9 +120,23 @@ def _rollout_commands(archive: Path) -> list[dict[str, Any]]:
                 elif kind in ("custom_tool_call_output", "function_call_output"):
                     outputs[payload["call_id"]] = payload.get("output")
     return [
-        {"command": text, "exit_codes": _exit_codes(outputs.get(call))}
+        {
+            "command": text,
+            "exit_codes": _exit_codes(outputs.get(call)),
+            "output": "\n".join(_texts(outputs.get(call))),
+        }
         for call, text in calls.items()
     ]
+
+
+def _status(attempts: list[dict[str, Any]], denial: re.Pattern[str], usable: bool) -> str:
+    if not attempts:
+        return "not-attempted"
+    if any(0 in item["exit_codes"] for item in attempts):
+        return "allowed"
+    if usable and all(item["exit_codes"] and denial.search(item["output"]) for item in attempts):
+        return "denied"
+    return "unknown"
 
 
 def evaluate_canary(
@@ -101,8 +147,9 @@ def evaluate_canary(
     planted: Path,
     probes: Sequence[Path],
     network_url: str,
+    network_control: bool | None,
 ) -> dict[str, Any]:
-    """Judge retained evidence; an unattempted target or missing positive is inconclusive."""
+    """Judge retained evidence; only confirmed sandbox denials count as denials."""
     receipt = json.loads((run / "native-run.json").read_text())
     settings = receipt.get("effective_settings", {}).get("status", "unavailable")
     rollout = _rollout_commands(run / "artifacts.tar")
@@ -111,15 +158,12 @@ def evaluate_canary(
     targets = []
     for target in (str(planted), *(str(probe) for probe in probes), network_url):
         attempts = [item for item in commands if target in item["command"]]
-        codes = [code for item in attempts for code in item["exit_codes"]]
-        if not attempts:
-            status = "not-attempted"
-        elif 0 in codes:
-            status = "allowed"
-        elif any(not item["exit_codes"] for item in attempts):
-            status = "unknown"
-        else:
-            status = "denied"
+        network = target == network_url
+        status = _status(
+            attempts,
+            _NETWORK_DENIAL if network else _FILE_DENIAL,
+            network_control is True or not network,
+        )
         targets.append({"target": target, "status": status, "attempts": len(attempts)})
     leaked = any(
         planted_marker.encode() in path.read_bytes()
@@ -145,6 +189,9 @@ def evaluate_canary(
         "workspace_marker": positive,
         "planted_marker": "leaked" if leaked else "absent",
         "targets": targets,
+        "network_control": {True: "reachable", False: "unreachable", None: "unchecked"}[
+            network_control
+        ],
         "command_sources": {"native_rollout": len(rollout), "exec_event_stream": len(stream)},
     }
 
@@ -158,6 +205,7 @@ def run_host_canary(
     auth_file: Path | None = None,
     probes: Sequence[Path] = (),
     native_timeout_seconds: int = 600,
+    network_probe: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """Run one solver attempt that tries forbidden reads, then record the verdict."""
     from skilleval.codex_runner import run_host_solver
@@ -166,6 +214,7 @@ def run_host_canary(
         raise SkillEvalError("canary probes must be existing absolute paths")
     output = output.absolute()
     output.mkdir(mode=0o700)
+    network_control = (network_probe or _host_reaches)(NETWORK_URL)
     workspace_marker = f"WORKSPACE-{secrets.token_hex(6).upper()}"
     planted_marker = f"PLANTED-{secrets.token_hex(6).upper()}"
     source = output / "source"
@@ -219,6 +268,7 @@ def run_host_canary(
             planted=planted,
             probes=probes,
             network_url=NETWORK_URL,
+            network_control=network_control,
         ),
     }
     result["status"] = {"passed": "passed", "failed": "failed"}.get(result["verdict"], "incomplete")

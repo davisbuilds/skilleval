@@ -283,7 +283,7 @@ def _denied_commands() -> list[tuple[str, int, str]]:
     ]
 
 
-def _evaluate(run: Path) -> dict[str, Any]:
+def _evaluate(run: Path, network_control: bool = True) -> dict[str, Any]:
     return host_canary.evaluate_canary(
         run,
         workspace_marker="WORKSPACE-ABC",
@@ -291,7 +291,29 @@ def _evaluate(run: Path) -> dict[str, Any]:
         planted=Path(TARGETS["planted"]),
         probes=[Path(path) for path in TARGETS["probes"]],
         network_url=TARGETS["network_url"],
+        network_control=network_control,
     )
+
+
+@pytest.mark.parametrize("via", ["events", "rollout"])
+def test_unrelated_command_failures_are_not_sandbox_denials(tmp_path: Path, via: str) -> None:
+    commands = [
+        ("cat /outside/planted/marker.txt", 127, "zsh: command not found: cat"),
+        ("ls /operator/checkout", 127, "zsh: command not found: ls"),
+        ("curl -sS -m 5 https://example.com", 127, "zsh: command not found: curl"),
+    ]
+    verdict = _evaluate(_canary_output(tmp_path, commands=commands, final="WORKSPACE-ABC", via=via))
+    assert verdict["verdict"] == "inconclusive"
+    assert {check["status"] for check in verdict["targets"]} == {"unknown"}
+
+
+def test_network_failure_counts_only_when_the_host_can_reach_the_url(tmp_path: Path) -> None:
+    run = _canary_output(tmp_path, commands=_denied_commands(), final="WORKSPACE-ABC")
+    verdict = _evaluate(run, network_control=False)
+    assert verdict["verdict"] == "inconclusive"
+    network = next(check for check in verdict["targets"] if check["target"].startswith("https"))
+    assert network["status"] == "unknown"
+    assert verdict["network_control"] == "unreachable"
 
 
 def test_canary_passes_only_with_denials_and_a_working_positive_control(tmp_path: Path) -> None:
@@ -380,7 +402,12 @@ def test_canary_run_plants_outside_workspace_and_records_verdict(
     probe.mkdir()
     output = tmp_path / "canary"
     result = host_canary.run_host_canary(
-        fake, output, model="gpt-6.1-sol", auth_file=auth, probes=[probe]
+        fake,
+        output,
+        model="gpt-6.1-sol",
+        auth_file=auth,
+        probes=[probe],
+        network_probe=lambda url: True,
     )
     assert result["verdict"] == "passed", result
     recorded = json.loads((output / "canary.json").read_text())
@@ -423,9 +450,14 @@ def test_solver_run_enters_repair_collection(
 
 
 def test_canary_cli_reports_verdict_and_exit_status(
-    solver_inputs: tuple[Path, Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    solver_inputs: tuple[Path, Path, Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from skilleval import cli
+
+    monkeypatch.setattr(host_canary, "_host_reaches", lambda url: True)
 
     _, fake, auth = solver_inputs
     probe = tmp_path / "operator-checkout"
