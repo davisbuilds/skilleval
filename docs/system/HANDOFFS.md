@@ -1,5 +1,8 @@
 # Specification to implementation handoffs
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 The first workflow pilot measures a specification and its usefulness to a fresh
 implementer. The selected skill belongs only in the writing stage. The
 implementation stage starts with the same original repository baseline, the

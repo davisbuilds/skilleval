@@ -1,5 +1,8 @@
 # Task presentation and solver visibility
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 Give the task agent an ordinary work request and the context needed to do it.
 Keep study arms, scores, rewards, hidden checks, reference solutions and evaluation
 machinery outside its accessible context. ON adds only the selected skill's native

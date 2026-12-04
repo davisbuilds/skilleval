@@ -1,5 +1,8 @@
 # Agent-assisted synthesis
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 Synthesis is a separate comparative investigation over retained task evidence.
 The agent reads the original request, delivered artifacts, selected judgments and
 contrary evidence, then explains quality and consumption tradeoffs and identifies

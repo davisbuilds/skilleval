@@ -1,5 +1,8 @@
 # Native judge reliability development controls
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 `examples/reliability/review-v1` is a separately versioned, public authored stress
 suite. It does not change `examples/calibration/review-v1`, earlier native records,
 or historical human-audit packets. Its controls ask whether substantive verdicts

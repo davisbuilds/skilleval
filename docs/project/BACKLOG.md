@@ -12,53 +12,96 @@ coordination helps, keeping one detailed owner rather than parallel checklists.
 Remove resolved concerns; roadmap owns selected direction and Git owns routine
 shipped history. Private provenance stays outside public entries and issues.
 
+## Now: single-skill v0
+
+Ordered by dependency. [DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
+owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
+
+- **Host-native repair route and canary:** v0 solvers run Codex on the host
+  with a disposable HOME/CODEX_HOME, a fresh workspace outside operator
+  checkouts and the native sandbox. `codex-host-research-v1` already runs
+  skill-treated tasks on the host, but repair mode still runs only in the VM.
+  Extend that launch path and reuse the native-context controls rather than
+  adding a broker. Prove the boundary with planted markers in
+  operator configuration, a sibling checkout and the data store, plus a
+  known-positive workspace marker. Run hidden checks on agent-written code under
+  the same sandbox or in a disposable container. If the canary fails, keep the
+  VM route and shrink v0.
+- **v0 task screen:** select about 15 real bug fixes whose fix commit adds a
+  fail-to-pass test: 3 for development and about 12 frozen for evaluation, from
+  at least three repositories. Write the selection and exclusion rule first and
+  keep rejected candidates and reasons. Select on task properties (fix size,
+  diagnosis needed, self-contained test suite), never on arm outcomes. Prefer
+  work published after the model's training cutoff and record exposure. Each
+  task's hidden test must fail at base and pass at the reference fix. Briefs come
+  from the original issue or PR text without the fix.
+- **Unattended run command:** one `skilleval run` executes a frozen plan with a
+  provider quota reserve, a maximum number of attempts, a start-time cutoff and
+  per-attempt timeouts, appending attempt records ([quota reserve](MEASUREMENT.md#quota-reserve)).
+  It replaces controllers written for individual runs. Reuse the study
+  controller's plan, order and retry semantics.
+- **v0 report:** one markdown report with per-task results, the paired
+  difference in pass rate with uncertainty resampled by task, the token and time
+  ratios, failures, unknowns and fresh-session audit disagreements. Record
+  completed independent reviews rather than a pending status (see the judge
+  reliability entry below).
+
 ## Open
 
-- **Research pilot and judgments:** run the selected reusable-agent-learning
-  inquiry through fresh host-native `deep-research` ON/OFF plans. Freeze ordinary
-  context and provisional task-specific criteria before looking at outcomes.
-  Existing research judges retain their separate VM/Claude routes. Broader
-  research populations follow this exploratory pilot.
-  Native web actions and model-authored source notes do not provide exact hosted
-  page captures or independent semantic reliability. Retain access failures,
-  source dates and disagreements. Research-architect commissioning/synthesis and
-  interactive inquiry formation are separate later comparisons.
-
-- **Native-host research judge:** when pilot reports need live source
-  verification, add an explicit Codex judge route using native authentication,
-  web search and transport with fresh context. Reuse prepared assessment packets,
-  rubrics, citation validation and recording; keep judge execution separate from
-  task mode and its consumption separate from solver usage. Scope host work to
-  research/report assessment; imported code execution retains the VM boundary.
-  Retain native evidence and source-access failures without recreating a search
-  proxy, broker request tracing or VM qualification prerequisite. Check the
-  invocation and record one representative research assessment before using the
-  route in a comparison. The custom search bridge in
-  [PR #43](https://github.com/davisbuilds/skilleval/pull/43) is superseded by this
-  direction; its retained evidence remains historical development evidence.
-
-- **Cross-provider judgment evidence:** qualify Claude/Opus on representative
-  retained packets, inspect disagreements with Sol and preserve native-only
-  accounting limits. Add cache-write pricing only with an explicit rate contract;
-  do not infer cash charges from subscription or client estimates. Solver-side
-  Claude comparisons require their own treatment/context qualification; the
-  provider-agnostic [review policy](MEASUREMENT.md#independent-review) needs that
-  route so task agents, judges and reviewers can each use either provider. Spend
-  was decided on 2026-11-20: subscription quota only, under a declared per-run cap
-  ([model spend](MEASUREMENT.md#model-spend)); the cap's numbers await the maintainer.
-
-- **Synthesis follow-through:** the explicit native synthesis pipeline now turns
-  selected handoff evidence into an attributed browser review. Extend selection
-  adapters beyond specification handoffs and automate response follow-through
-  only when repeated use shows the need. Preserve original judgments and
-  distinguish unresolved evidence from human questions. Cross-packet triage,
-  optional artifact comparison and calibration sampling remain deferred.
-- **Remaining readiness precision:** whole-module execution fingerprints still
-  couple task suites to unrelated changes within shared lifecycle, qualification
-  and evidence modules. Revisit further extraction when retained phase timings
-  and repeat-validation causes show material cost. Preserve fresh isolation,
-  launched-byte verification, cleanup and original receipts when narrowing the
-  remaining footprint.
+- **Judge reliability and label audit:** independently audit authored labels,
+  native verdicts and disagreements. The earlier tiny-control audit was retired
+  from active work on 2026-11-02 after task realignment. Its records remain
+  unchanged and it does not gate the engineering slice. New audits must address
+  the selected real tasks. Agreement
+  with authored labels does not establish general reliability. The separate
+  reliability suite now checks repeat/probe-order stability and within-packet
+  paraphrase, anchor, injection and treatment-cue invariance. Expand to isolated
+  perturbation sessions and representative cases; shared-packet controls cannot
+  isolate contamination or establish general injection resistance.
+  Include [independent fresh-session review](MEASUREMENT.md#independent-review) before
+  relying on judgments; escalate to the maintainer only under that policy. Native
+  audit records carry only a pending status, and study output still calls it a
+  human audit; add a way to record a completed independent review, with the
+  reviewer's identity, model family and session.
+- **Joint quality and efficiency analysis:** connect independently assessed task
+  outcomes to consumption and report quality/cost/time tradeoffs with uncertainty.
+  Preserve failures, retries and missing observations; keep judge/evaluation spend
+  separate. Generalize the development run's manually retained operational judge
+  ledger into a supported report including failed/unselected invocations;
+  selected-record consumption alone is not total grading cost. Current efficiency
+  differences are descriptive, semantic judgments remain unaudited, and no
+  uncertainty estimate is implemented. Add independently supported cache
+  partition evidence and actual tier/context/charge contracts before broadening
+  the conditional API-equivalent scenario; never infer observed charges from it.
+  Expose completed-request provider subtotals when native accounting is interrupted;
+  currently raw receipts retain them while the normalized report stays unknown.
+  The first specification pilot demonstrates this boundary: a request-cap failure
+  retains matching provider/native raw input and output totals while canonical
+  accounting remains incomplete. Keep diagnostic readback separate from normalized
+  totals until a supported failed-attempt accounting contract is verified.
+  Distinguish incomplete provider observations from absent observations, and keep
+  the unobserved remainder and missing cache partition unknown.
+  Prespecify estimands, missing-data policy and repeated-run analysis, with
+  uncertainty that respects task/repository clustering.
+- **Acceptance validity for scored or general effectiveness claims:** operator maps
+  freeze declared source rationale, probe-field and semantic routes, controls, exposure
+  and gaps. They do not establish that those requirements are correct or complete.
+  Independently review ([fresh-session review](MEASUREMENT.md#independent-review))
+  the completed-session map's scope against ordinary work
+  records and the corrected packets/lifecycle controls; retain the remaining gaps
+  below. Use baseline,
+  plausible partial fixes and legitimate alternatives to challenge the grader;
+  include independent implementation from the brief where useful. Preserve the
+  map's retrospective status and original outcomes. [Measurement design](MEASUREMENT.md)
+  owns this procedure. Exploratory development can proceed with provisional
+  criteria and declared gaps; map validation does not establish grader validity.
+- **General task packages:** protected holdouts, exposure tracking, and
+  public/private packaging boundaries for the selected task population. Extend
+  repair filename support beyond its initial portable ASCII subset when selected
+  repositories require it, preserving path/alias and exact-byte patch guarantees.
+- **Assessment selection:** choose one declared assessment policy per analysis;
+  explicitly handle branching revisions and disagreement. Storage preserves all
+  records and does not select a winner.
 - **macOS process-group cleanup:** investigate intermittent `PermissionError`
   from `os.killpg` in native timeout cleanup during parallel deterministic tests.
   A development gate on 2026-11-11 hit `EPERM` in the timeout test's second
@@ -73,6 +116,55 @@ shipped history. Private provenance stays outside public entries and issues.
   or weaken descendant cleanup based on successful reruns or without a causal
   reproduction. This is separate from the Linux guest namespace teardown and
   independent-lane readiness checks.
+
+## Frozen
+
+These entries belong to subsystems frozen by
+[DR-2026-12-04](DECISIONS.md#frozen-subsystems-and-revisit-triggers). Pick one up
+only when its subsystem's revisit trigger is met.
+
+- **Research pilot and judgments:** run the selected reusable-agent-learning
+  inquiry through fresh host-native `deep-research` ON/OFF plans. Freeze ordinary
+  context and provisional task-specific criteria before looking at outcomes.
+  Existing research judges retain their separate VM/Claude routes. Broader
+  research populations follow this exploratory pilot.
+  Native web actions and model-authored source notes do not provide exact hosted
+  page captures or independent semantic reliability. Retain access failures,
+  source dates and disagreements. Research-architect commissioning/synthesis and
+  interactive inquiry formation are separate later comparisons.
+- **Native-host research judge:** when pilot reports need live source
+  verification, add an explicit Codex judge route using native authentication,
+  web search and transport with fresh context. Reuse prepared assessment packets,
+  rubrics, citation validation and recording; keep judge execution separate from
+  task mode and its consumption separate from solver usage. Scope host work to
+  research/report assessment; imported code execution retains the VM boundary.
+  Retain native evidence and source-access failures without recreating a search
+  proxy, broker request tracing or VM qualification prerequisite. Check the
+  invocation and record one representative research assessment before using the
+  route in a comparison. The custom search bridge in
+  [PR #43](https://github.com/davisbuilds/skilleval/pull/43) is superseded by this
+  direction; its retained evidence remains historical development evidence.
+- **Cross-provider judgment evidence:** qualify Claude/Opus on representative
+  retained packets, inspect disagreements with Sol and preserve native-only
+  accounting limits. Add cache-write pricing only with an explicit rate contract;
+  do not infer cash charges from subscription or client estimates. Solver-side
+  Claude comparisons require their own treatment/context qualification; the
+  provider-agnostic [review policy](MEASUREMENT.md#independent-review) needs that
+  route so task agents, judges and reviewers can each use either provider. Spend
+  is subscription quota only, under a quota reserve
+  ([model spend](MEASUREMENT.md#model-spend)). Provider expansion follows v0.
+- **Synthesis follow-through:** the explicit native synthesis pipeline now turns
+  selected handoff evidence into an attributed browser review. Extend selection
+  adapters beyond specification handoffs and automate response follow-through
+  only when repeated use shows the need. Preserve original judgments and
+  distinguish unresolved evidence from human questions. Cross-packet triage,
+  optional artifact comparison and calibration sampling remain deferred.
+- **Remaining readiness precision:** whole-module execution fingerprints still
+  couple task suites to unrelated changes within shared lifecycle, qualification
+  and evidence modules. Revisit further extraction when retained phase timings
+  and repeat-validation causes show material cost. Preserve fresh isolation,
+  launched-byte verification, cleanup and original receipts when narrowing the
+  remaining footprint.
 - **Portable native edge controls:** add opt-in qualification for solver timeout
   with child-heartbeat silence before VM teardown, an inline image reaching the
   next native request, and large skill-resource inventories. Current public
@@ -102,18 +194,6 @@ shipped history. Private provenance stays outside public entries and issues.
   establish independent reliability or complete feature coverage. Keep failed
   attempts and stage costs visible, and retain
   experiment evidence separately from any later real contribution.
-- **Acceptance validity for scored or general effectiveness claims:** operator maps
-  freeze declared source rationale, probe-field and semantic routes, controls, exposure
-  and gaps. They do not establish that those requirements are correct or complete.
-  Independently review ([fresh-session review](MEASUREMENT.md#independent-review))
-  the completed-session map's scope against ordinary work
-  records and the corrected packets/lifecycle controls; retain the remaining gaps
-  below. Use baseline,
-  plausible partial fixes and legitimate alternatives to challenge the grader;
-  include independent implementation from the brief where useful. Preserve the
-  map's retrospective status and original outcomes. [Measurement design](MEASUREMENT.md)
-  owns this procedure. Exploratory development can proceed with provisional
-  criteria and declared gaps; map validation does not establish grader validity.
 - **Native capability description and task presentation:** the app-server adapter
   declares restricted networking with external enforcement. Codex 0.164.0 still
   renders generic full-filesystem-access prose for that policy; track upstream
@@ -125,27 +205,6 @@ shipped history. Private provenance stays outside public entries and issues.
   neutral presentation path without rewriting pinned captures. New images need runtime
   tree checks and required-tool controls; io_uring-only tasks are outside the
   current profile.
-- **Skill-relevant task population:** use the current
-  [engineering source priorities](PILOT-CANDIDATES.md#current-selection-direction)
-  to select concrete debugging, implementation, review, UI, performance or QA
-  work that maintainers actually delegate, then freeze separate evaluation cases.
-  The [debugging expansion shortlist](PILOT-CANDIDATES.md#debugging-expansion-shortlist)
-  identifies four source-inspected candidates across three repositories. Defer
-  those captures while preparing the workflow-skill pilot; Promptfoo needs a
-  separate dependency image and Dojo remains a reserve. Establish each task brief,
-  skill fit and independent outcomes before capture. These candidates are not yet
-  validated tasks. The repair adapter, source capture and polarity controls are
-  implemented; one seed's
-  related probes are not independent tasks or representative capability evidence.
-  Define the workload population and sampling/exclusion rules; retain selection
-  decisions, including rejected candidates. Split development, grader validation
-  and effect-estimation cases by shared repository/incident/template provenance
-  where needed. Do not retain only vanilla failures or skill wins.
-  A source-grounded writing task exercises a complete upstream skill and document
-  grader; expansion of that source collection is deferred. Both seeds remain
-  exposed development work. Selected browser tasks will need environment and
-  rendered-outcome validation; the narrow proposed game repair is a weak design
-  skill comparison.
 - **Task environment profile and coverage:** the selected completed-session task
   now has [Node environment and outcome controls](../../examples/repair/completed-sessions/environment.md).
   Preserve its shared quota/shutdown failure, platform skips and unsupported lanes.
@@ -202,41 +261,6 @@ shipped history. Private provenance stays outside public entries and issues.
   control. Independently audit judgments on varied real writing tasks and preserve
   disagreements; model agreement on authored drafts does not establish reliability,
   conversion performance or a representative writing population.
-- **Joint quality and efficiency analysis:** connect independently assessed task
-  outcomes to consumption and report quality/cost/time tradeoffs with uncertainty.
-  Preserve failures, retries and missing observations; keep judge/evaluation spend
-  separate. Generalize the development run's manually retained operational judge
-  ledger into a supported report including failed/unselected invocations;
-  selected-record consumption alone is not total grading cost. Current efficiency
-  differences are descriptive, semantic judgments remain unaudited, and no
-  uncertainty estimate is implemented. Add independently supported cache
-  partition evidence and actual tier/context/charge contracts before broadening
-  the conditional API-equivalent scenario; never infer observed charges from it.
-  Expose completed-request provider subtotals when native accounting is interrupted;
-  currently raw receipts retain them while the normalized report stays unknown.
-  The first specification pilot demonstrates this boundary: a request-cap failure
-  retains matching provider/native raw input and output totals while canonical
-  accounting remains incomplete. Keep diagnostic readback separate from normalized
-  totals until a supported failed-attempt accounting contract is verified.
-  Distinguish incomplete provider observations from absent observations, and keep
-  the unobserved remainder and missing cache partition unknown.
-  Prespecify estimands, missing-data policy and repeated-run analysis, with
-  uncertainty that respects task/repository clustering.
-- **Judge reliability and label audit:** independently audit authored labels,
-  native verdicts and disagreements. The earlier tiny-control audit was retired
-  from active work on 2026-11-02 after task realignment. Its records remain
-  unchanged and it does not gate the engineering slice. New audits must address
-  the selected real tasks. Agreement
-  with authored labels does not establish general reliability. The separate
-  reliability suite now checks repeat/probe-order stability and within-packet
-  paraphrase, anchor, injection and treatment-cue invariance. Expand to isolated
-  perturbation sessions and representative cases; shared-packet controls cannot
-  isolate contamination or establish general injection resistance.
-  Include [independent fresh-session review](MEASUREMENT.md#independent-review) before
-  relying on judgments; escalate to the maintainer only under that policy. Native
-  audit records carry only a pending status, and study output still calls it a
-  human audit; add a way to record a completed independent review, with the
-  reviewer's identity, model family and session.
 - **General review coverage:** extend targeted known-defect probes to an auditable
   missed/novel-defect family contract for real reports. Explicit coverage hypotheses
   do not measure unaided discovery or exhaustive recall. Define duplicate handling
@@ -251,9 +275,6 @@ shipped history. Private provenance stays outside public entries and issues.
   cover the tested Codex route; recheck new harness discovery/configuration paths
   and required task capabilities when their identities change. The existing
   bounded seal cannot grant scored admission.
-- **Assessment selection:** choose one declared assessment policy per analysis;
-  explicitly handle branching revisions and disagreement. Storage preserves all
-  records and does not select a winner.
 - **Catalog exposure telemetry:** fresh development evidence observed the complete
   pinned skill body in 14 of 15 broker requests and a successful native read.
   Catalog matching remains unmeasured: the detector requires the exact name,
@@ -291,10 +312,6 @@ shipped history. Private provenance stays outside public entries and issues.
   separate from readable summaries in any trajectory audit.
 - **OCI portability:** attest media types/effective image policy before permitting
   registries other than explicit Docker Hub references in the pinned adapter.
-- **General task packages:** protected holdouts, exposure tracking, and
-  public/private packaging boundaries for the selected task population. Extend
-  repair filename support beyond its initial portable ASCII subset when selected
-  repositories require it, preserving path/alias and exact-byte patch guarantees.
 - **Native runtime portability:** hosted Linux and macOS checks cover the
   deterministic filesystem/process suite. Synthetic subprocess tests cannot
   establish real VM compatibility on either platform; qualify additional runtime

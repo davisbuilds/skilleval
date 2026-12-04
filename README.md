@@ -12,6 +12,8 @@ source-grounded LLM judgments and human review.
 end to end. Independent grader calibration, a representative task population,
 and scored-study admission remain open. The examples exercise the instrument;
 they do not establish that a skill helps or that the grader is generally reliable.
+Current focus is one credible ON/OFF result for one skill; see the
+[decision record](docs/project/DECISIONS.md) for what is frozen meanwhile.
 
 ## What it does
 
