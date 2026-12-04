@@ -10,6 +10,8 @@ TypeScript owns the local results/exception view; the pi adapter is later work.
 - [README.md](README.md): public introduction, setup, and workflow entry points.
 - [VISION.md](docs/project/VISION.md), [ROADMAP.md](docs/project/ROADMAP.md),
   [BACKLOG.md](docs/project/BACKLOG.md): principles, selected priorities, and future work.
+- [DECISIONS.md](docs/project/DECISIONS.md): durable direction decisions, frozen
+  subsystems and their revisit triggers.
 - [MEASUREMENT.md](docs/project/MEASUREMENT.md): task selection, acceptance maps,
   grader validity and comparison design.
 - [ARCHITECTURE.md](docs/system/ARCHITECTURE.md): data flow and trust boundaries.
@@ -59,6 +61,10 @@ records still name stay put (`storage status` lists them).
 
 ## Implementation guardrails
 
+- Build toward the current [v0 study](docs/project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth).
+  Each PR names the planned run it unblocks and the observed failure that
+  requires it. Frozen subsystems take bug fixes only until their revisit trigger
+  is met. Run at most one active study.
 - Preserve original evidence. Changed inputs, rubrics, workers, or judgments create
   new generations; never rewrite an earlier result or retroactively qualify it.
   Retirement follows the [retention policy](docs/system/STORAGE.md#retention-policy):
@@ -93,7 +99,9 @@ records still name stay put (`storage status` lists them).
   still apply; add controls for consequential gaps or changed behavior. Collection
   scope should accommodate ordinary repository work; judge requested feature scope
   separately from which files can be retained.
-- Run imported code only inside the VM. Trusted research can explicitly select
+- Run imported code only inside the VM until the v0 host-native repair route
+  passes its contamination canary; then follow that route's recorded boundary.
+  Trusted research can explicitly select
   `codex-host-research-v1`: native authentication, provider, transport and context
   management, with fresh HOME/CODEX_HOME. Do not add a proxy, custom catalog or VM
   qualification prerequisite to that profile. Runtime/model work is explicitly opt-in;
