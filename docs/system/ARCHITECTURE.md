@@ -144,8 +144,9 @@ clone into the workspace (APFS clones, with interpreter and launcher paths
 relocated), absolute toolchain read roots, PATH entries and an allowlisted set of
 offline variables. Read roots must exist and may not be the root, HOME or an
 ancestor of HOME. The declared roots join the read allowlist and the readback
-check, the cloned entries are removed before collection, and the receipt records
-the environment's digest. The template directory is not itself granted, so
+check, and the cloned entries are removed before collection without following
+links. The receipt's digest covers the declaration and a content manifest of
+every entry, and each clone must match that manifest before it is used. The template directory is not itself granted, so
 declared read roots must not contain it.
 
 `skilleval native canary` exercises the live boundary. It asks a solver to read

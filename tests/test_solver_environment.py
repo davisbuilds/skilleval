@@ -250,3 +250,25 @@ def test_solver_run_refuses_cleanup_through_a_planted_link(
     assert report["environment_cleanup_refused"] == ["frontend/node_modules"]
     assert report["status"] != "completed"
     assert report["error"]
+
+
+def test_digest_binds_prepared_entry_bytes(tmp_path: Path) -> None:
+    template = _template(tmp_path)
+    before = task_environment.load(template)
+    (template / "frontend/node_modules/pkg.js").write_text("// changed dependency\n")
+    after = task_environment.load(template)
+    assert after.digest != before.digest
+    assert after.receipt()["entries_sha256"] != before.receipt()["entries_sha256"]
+
+
+def test_install_refuses_entries_changed_after_load(tmp_path: Path) -> None:
+    template = _template(tmp_path)
+    environment = task_environment.load(template)
+    (template / "frontend/node_modules/pkg.js").write_text("// changed dependency\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "app.py").write_text("task\n")
+    with pytest.raises(SkillEvalError, match="changed"):
+        task_environment.install(environment, work)
+    assert not (work / ".venv").exists() and not (work / "frontend/node_modules").exists()
+    assert (work / "app.py").read_text() == "task\n"

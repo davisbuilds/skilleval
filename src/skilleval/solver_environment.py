@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from skilleval.errors import SkillEvalError
-from skilleval.identity import object_digest
+from skilleval.identity import file_digest, object_digest
 
 VARIABLES = frozenset(
     {
@@ -39,12 +39,14 @@ class SolverEnvironment:
     read_roots: tuple[str, ...]
     path: tuple[str, ...]
     variables: tuple[tuple[str, str], ...]
+    entries_sha256: str
     digest: str
 
     def receipt(self) -> dict[str, Any]:
         return {
             "sha256": self.digest,
             "entries": list(self.entries),
+            "entries_sha256": self.entries_sha256,
             "read_roots": list(self.read_roots),
             "path": list(self.path),
             "variables": dict(self.variables),
@@ -119,14 +121,40 @@ def load(template: Path) -> SolverEnvironment:
         for name, value in variables.items()
     ):
         raise SkillEvalError("solver environment variable is not allowed")
+    entries_sha256 = object_digest({entry: _entry_digest(template / entry) for entry in entries})
     return SolverEnvironment(
         template=template,
         entries=tuple(entries),
         read_roots=read_roots,
         path=tuple(path),
         variables=tuple(sorted(variables.items())),
-        digest=object_digest(spec),
+        entries_sha256=entries_sha256,
+        digest=object_digest({"declaration": spec, "entries_sha256": entries_sha256}),
     )
+
+
+def _manifest(root: Path) -> list[list[Any]]:
+    rows: list[list[Any]] = []
+    for directory, names, files in os.walk(root, followlinks=False):
+        names.sort()
+        base = Path(directory)
+        for name in sorted([*names, *files]):
+            path = base / name
+            info = path.lstat()
+            relative = str(path.relative_to(root))
+            if stat.S_ISLNK(info.st_mode):
+                rows.append([relative, "link", os.readlink(path)])
+            elif stat.S_ISDIR(info.st_mode):
+                rows.append([relative, "dir", stat.S_IMODE(info.st_mode)])
+            elif stat.S_ISREG(info.st_mode):
+                rows.append([relative, "file", stat.S_IMODE(info.st_mode), file_digest(path)])
+            else:
+                raise SkillEvalError("solver environment entry holds a special file")
+    return rows
+
+
+def _entry_digest(root: Path) -> str:
+    return object_digest(_manifest(root))
 
 
 def _relocate(root: Path, old: bytes, new: bytes) -> None:
@@ -149,6 +177,7 @@ def install(environment: SolverEnvironment, work: Path) -> tuple[str, ...]:
     old = str(environment.template).encode()
     new = str(work).encode()
     installed: list[str] = []
+    observed: dict[str, str] = {}
     try:
         for entry in environment.entries:
             source = environment.template / entry
@@ -167,7 +196,10 @@ def install(environment: SolverEnvironment, work: Path) -> tuple[str, ...]:
             except (OSError, subprocess.SubprocessError):
                 _remove_entry(work, entry)
                 shutil.copytree(source, target, symlinks=True)
+            observed[entry] = _entry_digest(target)
             _relocate(target, old, new)
+        if object_digest(observed) != environment.entries_sha256:
+            raise SkillEvalError("solver environment entries changed since they were loaded")
     except BaseException:
         remove(work, installed)
         raise
