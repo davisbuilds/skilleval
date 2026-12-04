@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import Any
 
 from skilleval.errors import SkillEvalError
-from skilleval.execution_profiles import CODEX_EFFORTS, CODEX_HOST
+from skilleval.execution_profiles import (
+    CODEX_EFFORTS,
+    CODEX_HOST,
+    ExecutionProfile,
+    HostReadIsolation,
+)
 from skilleval.harnesses.codex import codex_version_identity
 from skilleval.identity import file_digest, object_digest
 
@@ -36,9 +41,11 @@ _EXECUTION_SOURCES = (
 )
 
 
-def _environment(home: Path, codex_home: Path, temporary: Path) -> dict[str, str]:
+def _environment(
+    home: Path, codex_home: Path, temporary: Path, profile: ExecutionProfile | None = None
+) -> dict[str, str]:
     return {
-        "PATH": CODEX_HOST.host_defaults().path,
+        "PATH": (profile or CODEX_HOST).host_defaults().path,
         "HOME": str(home),
         "CODEX_HOME": str(codex_home),
         "TMPDIR": str(temporary),
@@ -74,8 +81,31 @@ def _probe(binary: Path, args: list[str], home: Path) -> str:
     return result.stdout.decode("utf-8", errors="strict").strip()
 
 
-def host_identity(binary: Path) -> dict[str, Any]:
+def _permission_tables(
+    isolation: HostReadIsolation | None, codex_home: Path, network: bool
+) -> list[str]:
+    if isolation is None:
+        return []
+    grants = {
+        ":minimal": "read",
+        ":workspace_roots": "write",
+        ":tmpdir": "write",
+        **dict.fromkeys(isolation.read_roots, "read"),
+    }
+    if (codex_home / "skills").is_dir():
+        grants[str(codex_home / "skills")] = "read"
+    name = isolation.permission_profile
+    return [
+        f"[permissions.{name}.filesystem]",
+        *(f"{json.dumps(path)} = {json.dumps(access)}" for path, access in grants.items()),
+        f"[permissions.{name}.network]",
+        f"enabled = {json.dumps(network)}",
+    ]
+
+
+def host_identity(binary: Path, profile: ExecutionProfile | None = None) -> dict[str, Any]:
     """Fingerprint a native executable using only version/help subprocesses."""
+    selected = profile or CODEX_HOST
     resolved = _binary(binary)
     before = file_digest(resolved)
     with tempfile.TemporaryDirectory(prefix="skilleval-codex-identity-") as root:
@@ -91,13 +121,13 @@ def host_identity(binary: Path) -> dict[str, Any]:
     if before != file_digest(resolved):
         raise SkillEvalError("native Codex binary changed during identity probe")
     return {
-        "execution_profile": EXECUTION_PROFILE,
+        "execution_profile": selected.name,
         "hostname": platform.node().split(".")[0],
         "codex_binary": str(resolved),
         "binary_sha256": before,
         "codex_version": version,
         "native_version": native_version,
-        "launch_policy_sha256": object_digest(CODEX_HOST.host_policy()),
+        "launch_policy_sha256": object_digest(selected.host_policy()),
         "execution_sources": {
             name: file_digest(Path(__file__).parent / name) for name in _EXECUTION_SOURCES
         },
@@ -115,9 +145,11 @@ def launch_context(
     model: str = "gpt-6.1-sol",
     effort: str = "high",
     web_search: bool = True,
+    profile: ExecutionProfile | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Prepare fresh context without reading or copying managed credentials."""
-    defaults = CODEX_HOST.host_defaults()
+    selected = profile or CODEX_HOST
+    defaults = selected.host_defaults()
     paths = (binary, work, home, codex_home, auth_path, final_path)
     if any(not path.is_absolute() for path in paths):
         raise SkillEvalError("native Codex host paths must be absolute")
@@ -125,6 +157,9 @@ def launch_context(
         raise SkillEvalError("native Codex requires an explicit model and supported effort")
     if type(web_search) is not bool:
         raise SkillEvalError("native Codex web search selection must be boolean")
+    isolation = selected.host_isolation
+    if isolation is not None and web_search:
+        raise SkillEvalError("read-restricted native Codex cannot enable web search")
     resolved = _binary(binary)
     try:
         if not work.is_dir() or work.is_symlink() or home.exists() or home.is_symlink():
@@ -151,12 +186,18 @@ def launch_context(
                 f"approvals_reviewer = {json.dumps(defaults.approvals_reviewer)}",
                 f"sandbox_mode = {json.dumps(defaults.sandbox_mode)}",
                 f'web_search = "{"live" if web_search else "disabled"}"',
+                *(
+                    [f"default_permissions = {json.dumps(isolation.permission_profile)}"]
+                    if isolation is not None
+                    else []
+                ),
                 "[sandbox_workspace_write]",
                 f"network_access = {json.dumps(defaults.network_access)}",
                 "[skills.bundled]",
                 f"enabled = {json.dumps(defaults.bundled_skills)}",
                 "[features]",
                 *(f"{feature} = false" for feature in defaults.excluded_features),
+                *(_permission_tables(isolation, codex_home, defaults.network_access)),
                 "",
             )
         )
@@ -173,7 +214,7 @@ def launch_context(
         *([] if defaults.shared_daemon else ["--no-daemon"]),
         "exec",
         "--json",
-        "--approve-for-me",
+        *(["--approve-for-me"] if defaults.approvals_reviewer == "auto_review" else []),
         *(["--ignore-rules"] if defaults.ignore_rules else []),
         "--strict-config",
         "--skip-git-repo-check",
@@ -184,7 +225,7 @@ def launch_context(
         "-o",
         str(final_path),
         "-",
-    ], _environment(home, codex_home, temporary)
+    ], _environment(home, codex_home, temporary, selected)
 
 
 def collect_rollouts(
