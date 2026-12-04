@@ -1,5 +1,8 @@
 # Results and human exceptions
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 The local results view presents a selected agent or human synthesis alongside
 retained evidence excerpts. It leads with conclusions and quality, usage, cost
 and time, then separates material human questions from agent follow-ups and

@@ -1,5 +1,8 @@
 # Native qualification gateway
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 This reference covers the Codex gateway. [Claude subscription judges](CLAUDE-JUDGES.md)
 use their unmodified native client for authentication and do not pass through it.
 

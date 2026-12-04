@@ -1,6 +1,6 @@
 ---
 status: in-progress
-updated: 2026-11-20
+updated: 2026-12-04
 ---
 
 # Roadmap
@@ -53,100 +53,39 @@ SkillsBench/Harbor packaging, Tessl fixtures and explicit variants,
 Anthropic/Engram assessment patterns, gstack's separation of validity and benefit,
 and the adapted OpenBench gateway. External skills remain experimental inputs.
 
-## Now: research capability and a relevant inquiry
+## Now: single-skill v0
 
-The next selected skill family is direct research. Use the explicit
-[host-native Codex research route](../system/RESEARCH.md) for the exploratory
-`deep-research` ON/OFF pilot. The current inquiry concerns demonstrated reusable
-improvements from past agent runs without changing model weights, including
-transfer to new tasks and practical usefulness. Freeze new plans for the native
-route; earlier interrupted gateway attempts do not form a completed comparison.
-Start with one faithful skill and equal retrieval access; measure supported,
-useful answers alongside total agent consumption. Native research uses ordinary
-client authentication and transport without VM/image/catalog qualification. Native hosted-search metadata and model-authored verification
-notes have different evidence strength from retained source passages.
+[DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
+narrows the project to one credible ON/OFF result for one skill before any
+further breadth. The decision record owns the v0 design, the frozen subsystems
+and their revisit triggers. Work in this order:
 
-Research-architect commissioning can later compare prompts through fresh,
-identically configured researchers. Assessment of supplied reports is another
-separate comparison. Interactive question formation needs the backlogged Q&A
-capability; a noninteractive drafting task cannot establish that benefit.
+1. **Host-native repair route and canary.** Run Codex solvers on the host with a
+   disposable HOME/CODEX_HOME and a fresh workspace, reusing the existing
+   native-context controls. Plant markers in operator configuration, a sibling
+   checkout and the data store, plus a known-positive marker in the workspace's
+   instructions. If the canary fails, keep the VM route and shrink v0.
+2. **Task screen.** Choose about 15 real bug fixes with fail-to-pass tests under a
+   written selection rule: 3 for development and about 12 frozen for evaluation.
+   Keep rejected candidates and reasons. Select on task properties, never on arm
+   outcomes, and prefer work published after the model's training cutoff.
+3. **One run command.** Run a frozen plan unattended under a provider quota
+   reserve, a start-time cutoff and per-attempt timeouts. Retain every attempt.
+4. **Development pilot.** Run the 3 development tasks to find infeasible briefs,
+   ceiling effects and check defects. Revisions after this pilot apply only to
+   the evaluation set, before it is frozen.
+5. **Evaluation run and report.** Run 3 repetitions per arm under the
+   diagnosing-bugs skill with one Codex model and effort. Use executable checks
+   as the primary outcome, one blind non-gating judge, and a fresh-session audit
+   of discordant pairs plus a sample. Report paired outcome and cost differences
+   with uncertainty.
 
-The earlier [operational-metrics specification pilot](../../examples/document/operational-metrics/README.md)
-remains development evidence, including both artifacts, downstream browser/API
-observations, an interrupted implementation and incomplete accounting. It does
-not establish a skill advantage or an efficiency winner. Its document collection,
-fresh-agent handoffs, requirement-level judgments and linked-stage accounting are
-reusable infrastructure. Original evidence and its stated limits remain intact.
-
-1. **Develop useful acceptance criteria through ordinary work.** Exploratory pairs
-   can start from an original brief, faithful context and provisional criteria/gaps.
-   Use `mapped-acceptance-v1` when those criteria are ready to freeze.
-   The retrospective completed-session map exposes uncovered lifecycle cases and
-   grader evidence loss; it does not upgrade the original six-probe results.
-   The corrected-packet audit and retained-pair semantic reassessment are complete
-   as development evidence. Seek [independent review](MEASUREMENT.md#independent-review)
-   of scope and brief sufficiency before scored or general effectiveness claims;
-   exploratory work can continue with those limits declared. Include a blind
-   alternative implementation where it resolves a consequential uncertainty.
-   Preserve the
-   qualified external-enforcement route and track its documented native wording
-   limits. Use ordinary work briefs; review
-   actual instructions, accessible files/history, skill resources and tool outputs
-   for evaluation disclosures. Neutral labels alone do not satisfy this boundary.
-2. **Broaden the skill-relevant population.** Start with the engineering source
-   priorities in the [candidate register](PILOT-CANDIDATES.md#current-selection-direction)
-   and concrete work maintainers actually delegate. Discuss task briefs, skill fit,
-   deliverables and independent outcome checks before capturing the next cases.
-   Start with one independently usable skill and its required resources; defer
-   packages that require a larger multi-skill or orchestration workflow.
-   The first selected engineering slice pairs the completed-session repair with
-   Matt Pocock's diagnosing-bugs skill. Its source and full skill closure are
-   captured with [environment and checker controls](../../examples/repair/completed-sessions/environment.md).
-   Its revised disposable application home is qualified; ordinary test exceptions
-   and task-specific audit limits remain. The
-   [debugging expansion shortlist](PILOT-CANDIDATES.md#debugging-expansion-shortlist)
-   retains fetchmd and Promptfoo candidates for later consideration, with Dojo
-   reserved. They are not the next selected task and still need capture and
-   executable validation.
-   Preserve selection reasons and exclusions. Do not retain
-   only vanilla failures or wins for the skill.
-3. **Audit representative judgments with corrected evidence.** Review actual
-   artifacts, source support, novel findings, alternative solutions, checker
-   defects, and disagreements. `execution-context-v3` now retains outputless command
-   completions, ordinary application-home source output and observable edit chronology.
-   The supplementary lifecycle controls cover cached handover and reader limits
-   under a new task identity. Fresh investigative judgments now assess both
-   retained repairs with those observations, and a separate automated source audit
-   corroborates their concrete findings. The new report explicitly selects those
-   records while retaining earlier judgments and all judge invocation costs.
-   Both repairs miss history preservation; investigation also exposed a new
-   baseline-relative handover regression beyond the supplied checks. Supported
-   test outcomes remain distinct from contradicted broad completion claims.
-   Independent fresh-session review remains pending; agreement alone does not
-   establish reliability. Reuse retained solver artifacts in fresh evidence
-   generations, without counting related probes or overlapping criteria as
-   independent outcomes.
-   Tiny authored label controls test the grader machinery; their difficulty does
-   not define the task population. The earlier tiny-control human audit is no
-   longer an active request or prerequisite after the task realignment; preserve
-   its historical records and build new audits around the selected real tasks.
-4. **Close task-specific environment gaps.** Use the unprivileged solver profile
-   and required tools. Reuse applicable environment and context evidence, and
-   revalidate changed boundaries or consequential gaps. Verify the actual harness
-   context excludes operator instructions and machine state, with contamination
-   canaries and working positive controls. Keep baseline failures,
-   skipped lanes, unsupported platforms, and artifact-budget limits explicit.
-   Capture corrections do not upgrade earlier attempts.
-
-Task design, exploratory comparisons and judgment audit can progress together.
-Preserve the visibility boundary and report acceptance gaps without treating an
-exploratory pair as an audited effect estimate. Add an
-adapter when the selected task requires it, rather than expanding harnesses or
-infrastructure in advance.
-Maintain the public foundation and [hosted checks](GIT_HISTORY_POLICY.md) as this
-work develops; publication is complete and does not qualify evaluation outcomes.
+The research pilot, linked-stage handoffs, the VM route and the results view are
+frozen. Earlier development evidence keeps its stated limits.
 
 ## Next: repeated, interpretable comparisons
+
+These requirements apply to v0 and to every later study.
 
 Freeze task selection, exposure history, complete skill bytes, model/harness,
 environment, budgets, primary outcomes, retry policy, and assessment selection
@@ -166,24 +105,15 @@ Scored dispatch requires both applicable full-workload environment evidence and
 independently supported grader reliability. A bounded runtime seal, parseable
 judgment, model agreement, or successful skill read cannot satisfy those gates.
 
-The [local results view](../system/RESULTS.md) now presents selected synthesis,
-evidence excerpts, agent follow-ups and qualified unknowns, with separately saved
-answers only for material human questions. The explicit
-[native synthesis pipeline](../system/SYNTHESIS.md) records that investigation
-over selected handoff evidence, with canonical accounting supplied by replayed
-receipts. Automatic follow-through is deferred until repeated use warrants it.
-The summary remains useful when no human action is required.
-Use [task-scoped readiness](../system/TASKS.md#readiness-reuse-and-invalidation)
-to reuse completed environment observations as briefs, grading criteria and
-reporting evolve. Opt into independent lane validation to rerun only checks whose
-execution conditions changed, retaining the initial cost of a fresh VM per lane. Current
-parsers and expectations replay retained evidence. Frozen study plans still bind
-full identities. Use dispatch/lifecycle phase timings and observed invalidation
-causes to choose further launch optimizations without weakening runtime boundaries.
+After v0, extend to more skills or a second population only when the v0 report
+shows the instrument works. The results view, synthesis pipeline and VM readiness
+reuse stay frozen until their [revisit triggers](DECISIONS.md#frozen-subsystems-and-revisit-triggers)
+are met.
 
 ## Later
 
-Expand to multi-skill/workflow treatments, natural discovery and the pi harness.
+Claude solvers, cross-provider judges and other harnesses follow a completed v0
+report. Expand to multi-skill/workflow treatments, natural discovery and the pi harness.
 Protected holdouts, additional task families, and automation follow the same
 evidence and accounting contracts.
 A universal leaderboard and automatic skill optimization are outside the initial
@@ -191,7 +121,7 @@ scope.
 
 ## Development observations informing this sequence
 
-These are maintainer-observed development results through 2026-10-29. Raw runs
+These are maintainer-observed development results through 2026-12-01. Raw runs
 remain outside the public source tree; this summary is not a reproducible public
 benchmark release or an effectiveness claim.
 
@@ -209,6 +139,9 @@ benchmark release or an effectiveness claim.
   ON read the skill and used 98,644 total tokens and 49.10 agent seconds; OFF used
   58,335 tokens and 38.04 seconds. This rubric recorded no quality advantage in
   that pair; independent audit and repeat evidence remain missing.
+- Three `deep-research` generations on 2026-12-01 stopped at source-content
+  controls or an interrupt before any task attempts finished. They produced no
+  completed research pair.
 
 These observations support better fixtures, representative task selection, and
 independent audit as the next work. Detailed implementation history remains in Git.

@@ -1,5 +1,8 @@
 # Research tasks and judgments
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 Research can use the host-native `codex-host-research-v1` profile or the retained
 VM route. Both collect writable document outputs. Research questions and
 task-specific acceptance criteria remain separate inputs; selecting a route does

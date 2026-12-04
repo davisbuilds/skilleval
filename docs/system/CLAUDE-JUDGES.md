@@ -1,5 +1,8 @@
 # Claude Code subscription judges
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 Judges and comparative synthesis can select `--judge claude-opus` instead of the
 existing `codex-sol` default. The choice is frozen during preparation and checked
 again during recording. It selects Claude Code, `claude-opus-5-5`, and requests

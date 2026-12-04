@@ -1,5 +1,8 @@
 # Semantic grader calibration
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 `examples/calibration/review-v1` is a public, newly authored development corpus.
 Its source, reports, questions, labels, rationales, and evidence citations were
 created for this repository; they contain no copied private task content.

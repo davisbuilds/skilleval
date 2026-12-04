@@ -156,7 +156,9 @@ acceptance-map scope and brief sufficiency, representative verdict and label
 audits, specification-quality audits and grader qualification for scored admission.
 
 Policy is provider-agnostic: task agents, judges and reviewers may each use the
-Codex or Claude route, chosen per run and declared before dispatch. The invariant
+Codex or Claude route, chosen per study and declared before dispatch. v0 uses
+Codex throughout
+([DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)). The invariant
 is session independence: the reviewer starts a fresh model session from the
 retained evidence, with no exposure to the producing or judging session's context,
 and records its own verdicts before seeing the primary judgment. Preserve both
@@ -192,9 +194,10 @@ The maintainer decided on 2026-11-20 how solver and judge runs consume model usa
   Platform API-key mode, and [Claude judges](../system/CLAUDE-JUDGES.md) require a
   first-party subscription login with no API-billing fallback. API-equivalent
   estimates remain comparison scenarios, not spend.
-- Executor choice is per run and declared before dispatch; no stage is assigned
-  to a provider. A run may prefer whichever subscription has more headroom
-  (usually Codex). Today judges and synthesis can
+- Executor choice is per study and declared before dispatch; no stage is
+  permanently assigned to a provider. Switching a study's provider or model
+  between nights confounds the comparison, so choose by subscription headroom
+  only between studies (amended 2026-12-04). Today judges and synthesis can
   select either route; task agents run only on the Codex route until a Claude
   solver route has its own treatment and context qualification.
 - Schedule large runs overnight on the maintainer's always-on Mac mini, in a
@@ -226,29 +229,24 @@ their declared count. Report observed consumption against the cap afterwards;
 missing usage stays unknown. Treat a provider usage-limit stop as an interrupted
 run, not a task outcome.
 
-### Calibrating the cap
+### Quota reserve
 
 The cap exists so an unattended run cannot exhaust the subscription quota the
-maintainer needs the next day, and still finishes inside its window. Its size is
-not yet known in quota terms: retained runs record tokens and elapsed time, but
-none measured the five-hour or weekly window they consumed. The maintainer decided
-on 2026-11-26 to calibrate before fixing a standard cap.
+maintainer needs the next day, and still finishes inside its window. The
+maintainer decided on 2026-12-04 to enforce this with a reserve rather than a
+pre-run calibration (superseding the 2026-11-26 calibration plan):
 
-The unit is a task pair: one task under both arms, one repetition each, plus the
-downstream implementation from each arm's output. The first specification pilot
-was one pair, four task-agent attempts: two writer attempts of about four and six
-minutes and two implementation attempts of about eleven and twelve minutes. A
-retry is another attempt in the same cell and counts against the cap.
+- Before each attempt, read the provider's weekly window from the maintainer's
+  local usage monitor. Start no attempt when the remaining share is at or below
+  the declared reserve, when the reading is missing or stale, or after a
+  usage-limit stop in the same run.
+- A run also declares a maximum number of attempts and a start-time cutoff. An
+  attempt already running is never interrupted.
+- Record the quota readings before and after each night. The first night's
+  observed yield, in attempts per night, sets expectations for later scheduling.
 
-- **Calibration run:** one task pair, at most 4 task-agent attempts and 8 judge or
-  synthesis invocations (the pair's judgments plus room for corrections). Worst
-  case under the default deadlines is about four hours; the pilot's observed
-  pace suggests about one.
-- **Measure:** read the provider quota readings before and after the run from the
-  maintainer's local usage monitor, and record the five-hour and weekly window
-  share per attempt and per judge invocation, with the sampling uncertainty.
-- **Standard cap:** afterwards, state the cap as a quota budget per night,
-  converted to a number of task pairs from that measurement, and record it here.
+Count attempts, not task pairs. The earlier "task pair including downstream
+implementation" unit applies only to specification-handoff tasks.
 
 ## Plan comparisons before dispatch
 

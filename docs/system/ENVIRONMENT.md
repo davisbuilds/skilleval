@@ -1,5 +1,8 @@
 # Environment admission and recovery
 
+> **Frozen** by [DR-2026-12-04](../project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth):
+> bug fixes only until its revisit trigger is met.
+
 Environment admission binds a set of observed controls to exact local inputs.
 It covers the bounded native control route, not a scored study, a calibrated
 grader, skill consultation, or longer review workloads. Each underlying probe
