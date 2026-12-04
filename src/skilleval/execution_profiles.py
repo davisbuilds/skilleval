@@ -30,6 +30,7 @@ class CodexHostDefaults:
 class HostReadIsolation:
     permission_profile: str = "solver"
     read_roots: tuple[str, ...] = ("/opt/homebrew", "/usr/local")
+    denied: tuple[str, ...] = ("/private/tmp", "/private/var/tmp")
 
 
 @dataclass(frozen=True)

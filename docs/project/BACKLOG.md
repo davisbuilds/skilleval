@@ -17,9 +17,9 @@ shipped history. Private provenance stays outside public entries and issues.
 Ordered by dependency. [DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
 owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
 
-- **Host checks and ON-arm skill reads:** `codex-host-solver-v1` and its live
-  canary are in place, but hidden checks of solver output still run in the VM
-  through `repair check`. For v0 tasks, run each task's fail-to-pass test and
+- **Host checks and ON-arm skill reads:** `codex-host-solver-v1`, prepared solver
+  environments and the live canary are in place, but hidden checks of solver
+  output still run in the VM through `repair check`. For v0 tasks, run each task's fail-to-pass test and
   existing suite on the host under the same read-restricted sandbox, or in a
   disposable container, and record base, reference and candidate results. The
   canary did not exercise an ON arm. The first development pair must show that
@@ -119,6 +119,15 @@ owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
   or weaken descendant cleanup based on successful reruns or without a causal
   reproduction. This is separate from the Linux guest namespace teardown and
   independent-lane readiness checks.
+- **CI runs the full gate on docs-only changes:** every push runs the two `Checks`
+  jobs (deterministic gate and distribution build on both runner images) even
+  when only Markdown changed. Those checks are required by branch protection, so
+  a workflow-level `paths-ignore` would leave docs-only pull requests waiting on
+  checks that never report. Detect a docs-only change inside the job (a cheap
+  first step that exits successfully) or add an always-reporting aggregate check,
+  and keep the secret scan and workflow audit running on every change. Revisit
+  when CI time or queueing slows docs work; the maintainer asked for this on
+  2026-12-04.
 
 ## Frozen
 
