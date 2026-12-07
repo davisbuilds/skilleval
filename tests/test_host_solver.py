@@ -100,6 +100,18 @@ if "--help" in sys.argv:
 assert "--approve-for-me" not in sys.argv
 home = pathlib.Path(os.environ["CODEX_HOME"])
 cfg = tomllib.loads((home / "config.toml").read_text())
+SANDBOX_ENFORCED = True
+if sys.argv[1:2] == ["sandbox"]:
+    command = sys.argv[sys.argv.index("--") + 1:]
+    grants = cfg["permissions"][cfg["default_permissions"]]["filesystem"]
+    roots = [os.getcwd(), os.environ["TMPDIR"], "/bin", "/usr", "/dev"]
+    roots += [k for k, v in grants.items() if k.startswith("/") and v != "deny"]
+    for arg in command[1:]:
+        inside = any(arg == r or arg.startswith(r + "/") for r in roots)
+        if SANDBOX_ENFORCED and arg.startswith("/") and not inside:
+            sys.stderr.write(command[0] + ": " + arg + ": Operation not permitted\\n")
+            raise SystemExit(1)
+    os.execvp(command[0], command)
 policy = cfg["permissions"][cfg["default_permissions"]]["filesystem"]
 work = pathlib.Path.cwd()
 entries = []

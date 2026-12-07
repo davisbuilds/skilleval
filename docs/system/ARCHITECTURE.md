@@ -159,7 +159,23 @@ The canary passed on 2026-12-04 with Codex 0.171.0, and again with a prepared
 environment, the temporary-directory denials and a sibling template among its
 targets. It recognises both result forms a code-mode rollout reports
 (`Process exited with code N` and `exit_code=N`). Re-run it when the binary or
-the profile changes. Hidden checks of solver output still run in the VM.
+the profile changes.
+
+`skilleval native check` runs one command on a candidate inside that same
+sandbox, with no model call (`host_check.py`). The candidate is a completed host
+solver run or a snapshot, such as the base or the reference fix. The check writes
+it into a fresh workspace, installs the same prepared environment, lays an
+optional overlay snapshot of check files on top, and runs the command through
+`codex sandbox` with the solver's permission profile, PATH and variables. Before
+the command it proves the boundary is in force: a planted file beside the
+workspace must be denied and a workspace file must be readable, or the check ends
+`incomplete` without running anything. The report (`host-check.json`) records the
+exit code, timeout, retained output, the candidate, overlay and environment
+digests, and `passed` only for a zero exit. A task's check is valid when it fails
+on the base and passes on the reference fix through this route. Because the
+sandbox denies all sockets, including local listeners, a task whose tests need
+one cannot be checked or solved here. The VM `repair check` remains for the
+frozen VM route.
 
 The current smolvm adapter is pinned to 1.32.3. It accepts hash-pinned local
 Docker-save archives and explicit Docker Hub OCI digest references. The registry

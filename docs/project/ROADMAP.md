@@ -64,8 +64,8 @@ and their revisit triggers. Work in this order:
    solvers on the host with fresh context and a read-restricted native sandbox.
    Prepared solver environments give it each task's installed dependencies and
    toolchain without granting the template. Its live canary passed on 2026-12-04
-   with Codex 0.171.0, with and without a prepared environment. Hidden checks
-   still run in the VM; moving them to the host is part of the task screen.
+   with Codex 0.171.0, with and without a prepared environment. `native check`
+   runs a task's hidden test on a candidate in the same sandbox.
 2. **Task screen.** Choose about 15 real bug fixes with fail-to-pass tests under a
    written selection rule: 3 for development and about 12 frozen for evaluation.
    Keep rejected candidates and reasons. Select on task properties, never on arm

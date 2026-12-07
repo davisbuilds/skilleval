@@ -17,13 +17,21 @@ shipped history. Private provenance stays outside public entries and issues.
 Ordered by dependency. [DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
 owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
 
-- **Host checks and ON-arm skill reads:** `codex-host-solver-v1`, prepared solver
-  environments and the live canary are in place, but hidden checks of solver
-  output still run in the VM through `repair check`. For v0 tasks, run each task's fail-to-pass test and
-  existing suite on the host under the same read-restricted sandbox, or in a
-  disposable container, and record base, reference and candidate results. The
-  canary did not exercise an ON arm. The first development pair must show that
-  the solver can read installed skill resources through the `skills` grant.
+- **Existing-suite outcome and ON-arm skill reads:** `native check` runs a task's
+  hidden test on base, reference and candidate workspaces in the solver sandbox.
+  The v0 outcome also needs "no new failures in the existing suite", which is not
+  built. Repository snapshots carry no Git metadata and the sandbox denies
+  sockets, so suites already fail some tests at the base, and a fix commit can
+  change an existing test's expectation. Define a new failure as one outside
+  the base's and the reference fix's failures, with the base's test files
+  restored over the candidate, and give `native check` a way to compare failing
+  test names. The canary did not exercise an ON arm. The first development pair
+  must show that the solver can read installed skill resources through the
+  `skills` grant.
+- **Study runs do not pass prepared environments or run checks:** the study
+  controller dispatches host solver attempts without an environment and leaves
+  checking to separate commands. The unattended run command below must pass each
+  task's environment and run its `native check` per attempt.
 - **v0 task screen:** select about 15 real bug fixes whose fix commit adds a
   fail-to-pass test: 3 for development and about 12 frozen for evaluation, from
   at least three repositories. Write the selection and exclusion rule first and
