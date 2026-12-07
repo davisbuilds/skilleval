@@ -62,8 +62,10 @@ and their revisit triggers. Work in this order:
 
 1. **Host-native repair route and canary.** `codex-host-solver-v1` runs Codex
    solvers on the host with fresh context and a read-restricted native sandbox.
-   Its live canary passed on 2026-12-04 with Codex 0.171.0. Hidden checks still
-   run in the VM; moving them to the host is part of the task screen.
+   Prepared solver environments give it each task's installed dependencies and
+   toolchain without granting the template. Its live canary passed on 2026-12-04
+   with Codex 0.171.0, with and without a prepared environment. Hidden checks
+   still run in the VM; moving them to the host is part of the task screen.
 2. **Task screen.** Choose about 15 real bug fixes with fail-to-pass tests under a
    written selection rule: 3 for development and about 12 frozen for evaluation.
    Keep rejected candidates and reasons. Select on task properties, never on arm
@@ -74,7 +76,8 @@ and their revisit triggers. Work in this order:
    ceiling effects and check defects. Revisions after this pilot apply only to
    the evaluation set, before it is frozen.
 5. **Evaluation run and report.** Run 3 repetitions per arm under the
-   diagnosing-bugs skill with one Codex model and effort. Use executable checks
+   diagnosing-bugs skill for each of three Codex model tiers at one effort
+   ([amendment](DECISIONS.md#amendments-to-this-decision)). Use executable checks
    as the primary outcome, one blind non-gating judge, and a fresh-session audit
    of discordant pairs plus a sample. Report paired outcome and cost differences
    with uncertainty.

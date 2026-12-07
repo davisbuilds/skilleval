@@ -36,7 +36,8 @@ it needs its own image, environment qualification and gateway compatibility.
      the reference fix, and the existing suite's baseline is recorded.
    - **Solver:** Codex, host-native, with a disposable HOME/CODEX_HOME, a fresh
      workspace outside any operator checkout, and the native sandbox. One model
-     and effort for the whole study. ON adds the explicit invocation and the
+     and effort for the whole study (amended: three model tiers, see
+     [amendments](#amendments-to-this-decision)). ON adds the explicit invocation and the
      installed skill; OFF gets the same brief without them. 3 repetitions per
      arm, randomized order.
    - **Outcome:** the primary outcome is that the hidden tests pass and the
@@ -105,6 +106,22 @@ Nothing is deleted before then.
   comparison. Choosing by headroom applies only between studies.
 - **Unchanged:** independent review in a fresh session, the same model family
   allowed, and escalating to the maintainer only when necessary.
+
+### Amendments to this decision
+
+- **Model tiers (2026-12-04, maintainer).** "One model and effort" becomes three
+  Codex models at one fixed effort: the main coding model, a mid-tier model and a
+  low-cost model. Each is its own stratum with the full ON/OFF design and 3
+  repetitions, so the study asks whether the skill's effect differs by tier.
+  Report each stratum's paired difference; a pooled estimate is secondary. The
+  strata belong to the one active v0 study, not three studies, and the model
+  never changes within a stratum. This triples the attempts (about 216 for 12
+  tasks). If the quota reserve cannot cover every stratum, the main model's
+  stratum completes first.
+- **Difficulty screens are not arm data.** A vanilla screen of draft tasks with
+  one of the study models is task-property evidence only. Dropping the tasks it
+  solves pushes that stratum's OFF pass rate toward zero by construction, so any
+  such drop is a maintainer decision recorded with its effect on that stratum.
 
 ### Revisit
 

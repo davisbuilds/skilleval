@@ -20,6 +20,7 @@ from skilleval.execution_profiles import (
 )
 from skilleval.harnesses.codex import codex_version_identity
 from skilleval.identity import file_digest, object_digest
+from skilleval.solver_environment import SolverEnvironment
 
 EXECUTION_PROFILE = CODEX_HOST.name
 _ROLLOUT = re.compile(r"sessions/\d{4}/\d{2}/\d{2}/rollout-[^/]+\.jsonl\Z")
@@ -27,6 +28,7 @@ _EXECUTION_SOURCES = (
     "codex_host.py",
     "execution_profiles.py",
     "codex_runner.py",
+    "solver_environment.py",
     "native_process.py",
     "runner.py",
     "study.py",
@@ -42,16 +44,26 @@ _EXECUTION_SOURCES = (
 
 
 def _environment(
-    home: Path, codex_home: Path, temporary: Path, profile: ExecutionProfile | None = None
+    home: Path,
+    codex_home: Path,
+    temporary: Path,
+    profile: ExecutionProfile | None = None,
+    environment: SolverEnvironment | None = None,
 ) -> dict[str, str]:
-    return {
-        "PATH": (profile or CODEX_HOST).host_defaults().path,
+    path = (profile or CODEX_HOST).host_defaults().path
+    variables = {
+        "PATH": ":".join((*environment.path, path)) if environment else path,
         "HOME": str(home),
         "CODEX_HOME": str(codex_home),
         "TMPDIR": str(temporary),
         "LANG": "en_US.UTF-8",
         "LC_ALL": "en_US.UTF-8",
     }
+    if environment is not None:
+        variables.update(environment.variables)
+        variables["GOCACHE"] = str(temporary / "go-build")
+        variables["UV_CACHE_DIR"] = str(temporary / "uv-cache")
+    return variables
 
 
 def _binary(binary: Path) -> Path:
@@ -82,7 +94,10 @@ def _probe(binary: Path, args: list[str], home: Path) -> str:
 
 
 def _permission_tables(
-    isolation: HostReadIsolation | None, codex_home: Path, network: bool
+    isolation: HostReadIsolation | None,
+    codex_home: Path,
+    network: bool,
+    extra_reads: tuple[str, ...] = (),
 ) -> list[str]:
     if isolation is None:
         return []
@@ -91,6 +106,8 @@ def _permission_tables(
         ":workspace_roots": "write",
         ":tmpdir": "write",
         **dict.fromkeys(isolation.read_roots, "read"),
+        **dict.fromkeys(extra_reads, "read"),
+        **dict.fromkeys(isolation.denied, "deny"),
     }
     if (codex_home / "skills").is_dir():
         grants[str(codex_home / "skills")] = "read"
@@ -146,6 +163,7 @@ def launch_context(
     effort: str = "high",
     web_search: bool = True,
     profile: ExecutionProfile | None = None,
+    environment: SolverEnvironment | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Prepare fresh context without reading or copying managed credentials."""
     selected = profile or CODEX_HOST
@@ -197,7 +215,14 @@ def launch_context(
                 f"enabled = {json.dumps(defaults.bundled_skills)}",
                 "[features]",
                 *(f"{feature} = false" for feature in defaults.excluded_features),
-                *(_permission_tables(isolation, codex_home, defaults.network_access)),
+                *(
+                    _permission_tables(
+                        isolation,
+                        codex_home,
+                        defaults.network_access,
+                        environment.read_roots if environment else (),
+                    )
+                ),
                 "",
             )
         )
@@ -225,7 +250,7 @@ def launch_context(
         "-o",
         str(final_path),
         "-",
-    ], _environment(home, codex_home, temporary, selected)
+    ], _environment(home, codex_home, temporary, selected, environment)
 
 
 def collect_rollouts(
