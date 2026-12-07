@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 from skilleval import evidence, runner
 from skilleval.contracts import Digest, Identifier, Record
 from skilleval.errors import SkillEvalError
-from skilleval.execution_profiles import CODEX_HOST
+from skilleval.execution_profiles import EXECUTION_PROFILES
 from skilleval.grading import _read_regular
 from skilleval.identity import file_digest
 from skilleval.judge import _run_files
@@ -272,6 +272,11 @@ def _record(
     }
 
 
+HOST_PROFILES = frozenset(
+    name for name, profile in EXECUTION_PROFILES.items() if profile.runner == "codex-host"
+)
+
+
 def collect_repair(task: Path, digest: str, run: Path, destination: Path) -> dict[str, Any]:
     from skilleval.study import _clean_native
 
@@ -279,8 +284,8 @@ def collect_repair(task: Path, digest: str, run: Path, destination: Path) -> dic
     receipt, retained, artifacts = _run_files(run, mode="repair")
     if receipt["input_digest"] != spec.input_sha256:
         raise SkillEvalError("repair run used a different input")
-    host_research = receipt.get("execution_profile") == CODEX_HOST.name
-    if (not host_research and not (run / "recovery.json").is_file()) or not _clean_native(
+    host_run = receipt.get("execution_profile") in HOST_PROFILES
+    if (not host_run and not (run / "recovery.json").is_file()) or not _clean_native(
         run.absolute()
     ):
         raise SkillEvalError("repair collection requires completed native cleanup")
@@ -307,9 +312,9 @@ def collect_repair(task: Path, digest: str, run: Path, destination: Path) -> dic
         "execution_status": receipt["status"],
         "native_cleanup_complete": receipt.get("cleanup_complete") is True,
         "cleanup_complete": True,
-        "recovery_sha256": None if host_research else file_digest(run / "recovery.json"),
+        "recovery_sha256": None if host_run else file_digest(run / "recovery.json"),
     }
-    if host_research:
+    if host_run:
         provenance["execution_profile"] = receipt["execution_profile"]
     return _record(task, digest, spec, files, destination, provenance)
 

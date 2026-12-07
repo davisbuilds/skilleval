@@ -17,16 +17,13 @@ shipped history. Private provenance stays outside public entries and issues.
 Ordered by dependency. [DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
 owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
 
-- **Host-native repair route and canary:** v0 solvers run Codex on the host
-  with a disposable HOME/CODEX_HOME, a fresh workspace outside operator
-  checkouts and the native sandbox. `codex-host-research-v1` already runs
-  skill-treated tasks on the host, but repair mode still runs only in the VM.
-  Extend that launch path and reuse the native-context controls rather than
-  adding a broker. Prove the boundary with planted markers in
-  operator configuration, a sibling checkout and the data store, plus a
-  known-positive workspace marker. Run hidden checks on agent-written code under
-  the same sandbox or in a disposable container. If the canary fails, keep the
-  VM route and shrink v0.
+- **Host checks and ON-arm skill reads:** `codex-host-solver-v1` and its live
+  canary are in place, but hidden checks of solver output still run in the VM
+  through `repair check`. For v0 tasks, run each task's fail-to-pass test and
+  existing suite on the host under the same read-restricted sandbox, or in a
+  disposable container, and record base, reference and candidate results. The
+  canary did not exercise an ON arm. The first development pair must show that
+  the solver can read installed skill resources through the `skills` grant.
 - **v0 task screen:** select about 15 real bug fixes whose fix commit adds a
   fail-to-pass test: 3 for development and about 12 frozen for evaluation, from
   at least three repositories. Write the selection and exclusion rule first and
@@ -48,6 +45,12 @@ owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
 
 ## Open
 
+- **Exec stream undercounts host commands:** on Codex 0.171 the `--json` exec
+  stream emitted 1 of 6 code-mode tool calls in the 2026-12-04 canary, while the
+  native rollout recorded all 6. Host-route reports derive `commands`,
+  `command_count` and command chronology from that stream, so they undercount.
+  Before v0 reports use command evidence, derive it from retained rollouts, as
+  `native canary` now does, and label the source.
 - **Judge reliability and label audit:** independently audit authored labels,
   native verdicts and disagreements. The earlier tiny-control audit was retired
   from active work on 2026-11-02 after task realignment. Its records remain

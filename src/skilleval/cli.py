@@ -336,6 +336,25 @@ def parser() -> argparse.ArgumentParser:
         action="store_false",
         help="Disable native live web search (default: enabled)",
     )
+    canary = native_commands.add_parser(
+        "canary",
+        help="Run one live solver attempt that tries forbidden reads and network access",
+    )
+    canary.add_argument("--codex-binary", type=Path, required=True)
+    canary.add_argument(
+        "--auth-file", type=Path, help="Existing native auth file (default: owner Codex auth)"
+    )
+    canary.add_argument("--model", required=True, help="Explicit native Codex model")
+    canary.add_argument("--effort", default="low")
+    canary.add_argument(
+        "--probe",
+        type=Path,
+        action="append",
+        default=[],
+        help="Existing absolute path the solver must not read (repeatable)",
+    )
+    canary.add_argument("--timeout-seconds", type=int, default=600)
+    canary.add_argument("--output", type=Path, required=True, help="New canary directory")
     native_run = native_commands.add_parser(
         "qualify", help="Run a development review, repair or judge"
     )
@@ -763,6 +782,18 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             _exclusive(args.review_output, render_review(study_report).encode())
         return study_report
     if args.command == "native":
+        if args.operation == "canary":
+            from skilleval.host_canary import run_host_canary
+
+            return run_host_canary(
+                args.codex_binary,
+                args.output,
+                model=args.model,
+                effort=args.effort,
+                auth_file=args.auth_file,
+                probes=args.probe,
+                native_timeout_seconds=args.timeout_seconds,
+            )
         if args.operation == "research":
             from skilleval.codex_runner import run_host_research
             from skilleval.grading import _read_regular

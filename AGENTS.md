@@ -99,13 +99,14 @@ records still name stay put (`storage status` lists them).
   still apply; add controls for consequential gaps or changed behavior. Collection
   scope should accommodate ordinary repository work; judge requested feature scope
   separately from which files can be retained.
-- Run imported code only inside the VM until the v0 host-native repair route
-  passes its contamination canary; then follow that route's recorded boundary.
-  Trusted research can explicitly select
-  `codex-host-research-v1`: native authentication, provider, transport and context
-  management, with fresh HOME/CODEX_HOME. Do not add a proxy, custom catalog or VM
-  qualification prerequisite to that profile. Runtime/model work is explicitly opt-in;
-  never hide it in ordinary imports, tests, or setup. Keep credentials on the host.
+- Run imported code only inside the VM or under `codex-host-solver-v1`, whose
+  read-restricted boundary passed its live canary. Re-run `native canary` before
+  relying on that route after a Codex binary or profile change. Trusted research
+  can explicitly select `codex-host-research-v1`: native authentication, provider,
+  transport and context management, with fresh HOME/CODEX_HOME. Do not add a
+  proxy, custom catalog or VM qualification prerequisite to that profile.
+  Runtime/model work is explicitly opt-in; never hide it in ordinary imports,
+  tests, or setup. Keep credentials on the host.
 - Keep runtime, image, catalog, and execution source stable while a VM is active;
   cleanup/recovery checks those identities too. Preserve the original route until
   recovery finishes, then prepare new receipts for changed execution code.

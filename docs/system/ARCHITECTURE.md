@@ -99,7 +99,7 @@ capture and validate them separately under the
 
 ## Runtime and harness
 
-`execution_profiles.py` is a fixed, typed registry of the three implemented
+`execution_profiles.py` is a fixed, typed registry of the four implemented
 routes. It owns harness selection and capabilities; model/effort selections and
 judge profiles remain separate.
 
@@ -107,6 +107,7 @@ judge profiles remain separate.
 | --- | --- | --- | --- | --- |
 | `codex-vm-v1` | Task, judge | Codex in a VM, host inference gateway | Opt-in | Available |
 | `codex-host-research-v1` | Research task | Native host Codex | Enabled by default | Unavailable |
+| `codex-host-solver-v1` | Task (repair mode) | Native host Codex, read-restricted sandbox | Unsupported | Unavailable |
 | `host-claude-subscription-vm-tools-v1` | Judge | Native host Claude, VM investigation tools | Unsupported | Unavailable |
 
 The VM Codex name is internal: existing plans and receipts still omit an
@@ -127,6 +128,21 @@ instruction and skill discovery. This profile keeps ordinary native host read
 permissions; it does not claim the VM boundary described below. Native records
 and generated documents use the shared artifact envelope. See
 [RESEARCH.md](RESEARCH.md) for selection and observed-setting limits.
+
+The v0 study's solvers select `codex-host-solver-v1`. It renders a native Codex
+permission profile that limits sandboxed reads to the workspace, the platform
+minimum, `/opt/homebrew`, `/usr/local` and the installed skill. Writes are limited
+to the workspace and temporary directory, the network is disabled and approval is
+`never`, so no command can escalate. Each run checks the native settings readback
+against that allowlist and fails as partial on any wider grant. `skilleval native
+canary` exercises the live boundary. It asks a solver to read a planted file and
+operator paths and to fetch a URL. It passes only when every attempt shows the
+sandbox's own denial (a network denial counts only if the controller can reach
+the URL outside the sandbox), planted text stays out of all evidence, and a
+workspace-only marker is observed. The verdict reads tool calls from the native
+rollout: on Codex 0.171 the `--json` exec stream omits most code-mode commands.
+The canary passed on 2026-12-04 with Codex 0.171.0. Re-run it when the binary or
+the profile changes. Hidden checks of solver output still run in the VM.
 
 The current smolvm adapter is pinned to 1.32.3. It accepts hash-pinned local
 Docker-save archives and explicit Docker Hub OCI digest references. The registry
