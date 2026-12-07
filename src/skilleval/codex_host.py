@@ -151,6 +151,60 @@ def host_identity(binary: Path, profile: ExecutionProfile | None = None) -> dict
     }
 
 
+def sandbox_context(
+    binary: Path,
+    work: Path,
+    home: Path,
+    codex_home: Path,
+    *,
+    profile: ExecutionProfile,
+    environment: SolverEnvironment | None = None,
+) -> tuple[list[str], dict[str, str]]:
+    """Prepare a fresh context that runs one command under the profile's sandbox."""
+    isolation = profile.host_isolation
+    if isolation is None:
+        raise SkillEvalError("host sandbox requires a read-restricted profile")
+    if any(not path.is_absolute() for path in (binary, work, home, codex_home)):
+        raise SkillEvalError("native Codex host paths must be absolute")
+    defaults = profile.host_defaults()
+    resolved = _binary(binary)
+    try:
+        if not work.is_dir() or work.is_symlink() or os.path.lexists(home):
+            raise SkillEvalError("native Codex requires a fresh private host home")
+        if os.path.lexists(codex_home):
+            raise SkillEvalError("native Codex home contains unrelated context")
+        home.mkdir(mode=0o700)
+        temporary = home / "tmp"
+        temporary.mkdir(mode=0o700)
+        codex_home.mkdir(mode=0o700, parents=True)
+        config = "\n".join(
+            (
+                f"approval_policy = {json.dumps(defaults.approval_policy)}",
+                f"sandbox_mode = {json.dumps(defaults.sandbox_mode)}",
+                f"default_permissions = {json.dumps(isolation.permission_profile)}",
+                "[sandbox_workspace_write]",
+                f"network_access = {json.dumps(defaults.network_access)}",
+                *_permission_tables(
+                    isolation,
+                    codex_home,
+                    defaults.network_access,
+                    environment.read_roots if environment else (),
+                ),
+                "",
+            )
+        )
+        descriptor = os.open(
+            codex_home / "config.toml", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+        )
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            output.write(config)
+    except OSError as error:
+        raise SkillEvalError("native Codex fresh context could not be prepared") from error
+    return [str(resolved), "sandbox", "--"], _environment(
+        home, codex_home, temporary, profile, environment
+    )
+
+
 def launch_context(
     binary: Path,
     work: Path,
