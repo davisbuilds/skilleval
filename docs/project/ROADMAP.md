@@ -1,6 +1,6 @@
 ---
 status: in-progress
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Roadmap
@@ -17,13 +17,10 @@ concrete unresolved work.
 replaced the single-skill study before it was dispatched and set a staged design
 on borrowed infrastructure. Nothing new is built until three checks report:
 
-1. **Inventory of the installed stack.** For every installed skill: tokens its
-   listing adds to each request, body size, overlapping descriptions, and
-   activation in the maintainer's real sessions. No model quota.
-2. **Runner check.** Run one task with listener-based tests on a maintained
-   container runner on the maintainer's machine, with a dedicated subscription
-   login and general internet denied. The decision record lists the pass
-   conditions and the fallbacks.
+1. **Inventory of the installed stack.** Reported 2026-12-09; see the
+   observations below.
+2. **Runner check.** Passed 2026-12-09 on Harbor; see the observations below.
+   Adopting Harbor as a dependency is a maintainer decision.
 3. **Task-supply check.** Validate a sample of mined fix commits automatically,
    with no hand reading, and report the yield and rejection reasons.
 
@@ -61,7 +58,8 @@ inputs and budgets and preserve every attempt. [Task packages](../system/TASKS.m
 `codex-host-solver-v1` runs solvers on the host in a read-restricted native
 sandbox with prepared task environments, and `native check` runs a hidden test on
 a candidate in that sandbox. This route passed its live canary on 2026-12-04. It
-takes bug fixes only until the runner check concludes, and remains the fallback.
+takes bug fixes only until the maintainer decides on adopting Harbor, and remains
+the fallback.
 
 The VM route, Claude judges, linked-stage handoffs, the research route, the
 results view, authored calibration controls and retention tooling are frozen
@@ -104,7 +102,7 @@ automatic skill optimization are outside the initial scope.
 
 ## Development observations informing this sequence
 
-These are maintainer-observed development results through 2026-12-07. Raw runs
+These are maintainer-observed development results through 2026-12-09. Raw runs
 remain outside the public source tree; this summary is not a reproducible public
 benchmark release or an effectiveness claim.
 
@@ -137,6 +135,22 @@ benchmark release or an effectiveness claim.
   one file. The 121 files run as one command in 5 seconds.
 - A simulation of the planned design (10 tasks, 3 repetitions per arm) detects
   an 18-point pass-rate gain about one time in six.
+
+- The inventory (2026-12-09, 30 days, two machines) found the 25 installed
+  skills add about 1,900 listing tokens per Codex request and about 1,500 per
+  Claude Code request; bodies are 750 to 2,600 tokens. Descriptions barely
+  overlap. Codex reads skills unprompted: test-strategy,
+  verify-before-complete, local-review and diagnose dominate, mostly inside
+  subagents on one machine and in automated runs on the other. Three skills
+  were never read. Claude Code is counted only through explicit Skill-tool
+  calls, so its activation is a lower bound.
+- The runner check (2026-12-09) ran the listener-dependent task on Harbor in a
+  local Linux ARM64 VM. 23 of the 25 files that fail in the host sandbox pass;
+  the three remaining base failures fail with the reference fix too and leave
+  the pass-to-pass set (142 files). The base scored 0 and the reference fix 1.
+  With the subscription login, the agent phase reached only the two login and
+  model hosts, and the mid-tier model solved the task in 3 minutes 22 seconds
+  after reading the skill added for the run, unprompted.
 
 These observations led to the staged design and the decision to borrow execution.
 Detailed implementation history remains in Git.
