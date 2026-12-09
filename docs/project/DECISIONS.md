@@ -153,6 +153,18 @@ passes.
   stay bug-fix-only until the maintainer decides on adopting Harbor.
   [ROADMAP.md](ROADMAP.md#development-observations-informing-this-sequence)
   summarizes both.
+- **Runner (2026-12-09, maintainer).** Harbor is adopted as the runner, pinned at
+  0.27.0 in a separate locked tool project ([tools/harbor](../../tools/harbor/README.md))
+  rather than as a dependency of the `skilleval` package. skilleval exchanges
+  task directories and result files with it. A canary with no model calls runs
+  before any Harbor, engine or profile change is relied on. The host solver
+  route and the frozen VM route remain until a retirement change lists what they
+  provided that Harbor does not: the VM route kept credentials and controller
+  files out of the solver's reach, while Harbor's Codex adapter places a copy of
+  the login inside the solver's container.
+- **Subagents (2026-12-09, maintainer).** Solvers in the stack comparison may
+  start subagents, as in the maintainer's sessions. Skill reads are recorded
+  separately for the main run and each subagent.
 
 ### Revisit
 

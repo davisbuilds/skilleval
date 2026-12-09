@@ -7,7 +7,7 @@ updates:
     cooldown:
       default-days: 8
   - package-ecosystem: uv
-    directories: ["/", "/tools/ci"]
+    directories: ["/", "/tools/ci", "/tools/harbor"]
     schedule:
       interval: weekly
     # Eight days avoids the boundary of the seven-day installation quarantine.

@@ -19,8 +19,9 @@ on borrowed infrastructure. Nothing new is built until three checks report:
 
 1. **Inventory of the installed stack.** Reported 2026-12-09; see the
    observations below.
-2. **Runner check.** Passed 2026-12-09 on Harbor; see the observations below.
-   Adopting Harbor as a dependency is a maintainer decision.
+2. **Runner check.** Passed 2026-12-09 on Harbor, now adopted as a separately
+   pinned tool ([tools/harbor](../../tools/harbor/README.md)); see the
+   observations below.
 3. **Task-supply check.** Validate a sample of mined fix commits automatically,
    with no hand reading, and report the yield and rejection reasons.
 
@@ -58,8 +59,8 @@ inputs and budgets and preserve every attempt. [Task packages](../system/TASKS.m
 `codex-host-solver-v1` runs solvers on the host in a read-restricted native
 sandbox with prepared task environments, and `native check` runs a hidden test on
 a candidate in that sandbox. This route passed its live canary on 2026-12-04. It
-takes bug fixes only until the maintainer decides on adopting Harbor, and remains
-the fallback.
+takes bug fixes only and remains the fallback until a retirement change replaces it
+with Harbor.
 
 The VM route, Claude judges, linked-stage handoffs, the research route, the
 results view, authored calibration controls and retention tooling are frozen

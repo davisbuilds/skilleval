@@ -46,8 +46,9 @@ during the agent phase, the subscription login worked, and `--skill` reached
 Codex's natural discovery. Harbor's adapter copies the login into the container
 and never writes it back. Its installed-version check reads merged stdout and
 stderr, so a warning from a pre-installed Codex reads as the version; task images
-must leave no Codex state behind. Adoption as a dependency awaits a maintainer
-decision.
+must leave no Codex state behind. Adopted on 2026-12-09 as a separately locked
+tool project, [tools/harbor](../../tools/harbor/README.md), with a canary for
+upgrades.
 
 ### Building and validating tasks from commits
 

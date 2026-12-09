@@ -18,10 +18,6 @@ Ordered by dependency. [DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-ins
 owns the design; [ROADMAP.md](ROADMAP.md#now-three-checks-before-building) owns
 the sequence.
 
-- **Adopt Harbor (maintainer decision):** the runner check passed with Harbor
-  0.27.0 on a dedicated local container VM. Decide whether skilleval depends on
-  the Harbor package or drives a separately pinned Harbor install, and at which
-  version. Harbor sends telemetry unless `HARBOR_TELEMETRY=0`.
 - **Task-supply check:** 617 mined candidates were reduced to 13 tasks by hand
   reading. Validate a sample automatically, with three states per candidate
   (base, base plus the fix's tests, base plus tests plus fix), and report the
@@ -47,8 +43,9 @@ Start these after the checks report. Each depends on their results.
   whether the inert listings keep the real descriptions, since matching
   descriptions invite activation.
 - **Activation telemetry on Codex:** the comparison needs to know, per attempt,
-  whether any skill body was read. Confirm what the client reports under natural
-  discovery; the earlier canary exercised no skill arm.
+  which skill bodies were read, separately for the main run and each subagent.
+  Harbor keeps the native rollout; the runner check found one unprompted read in
+  it. Confirm that subagent rollouts are retained too.
 - **Task generator:** emit the adopted runner's task format from a fix commit,
   with fail-to-pass and pass-to-pass sets computed in the grading environment and
   repeated to drop unstable tests. `native check` and the file-level probe
@@ -64,11 +61,6 @@ Start these after the checks report. Each depends on their results.
   study controller, the host solver route, prepared environments, the VM and
   gateway stack) and remove it in a change that names the replay capability
   lost. Until then those parts take bug fixes only.
-- **Solver subagents:** on the maintainer's main machine most Codex skill reads
-  happen inside subagents that interactive sessions start (175 of 287 subagent
-  sessions over 30 days read a skill). Decide whether solvers may start
-  subagents, since forbidding it removes the setting where the stack does most
-  of its work.
 - **Verifier user:** the verifier runs as root, so a test that expects a
   permission error fails at base and leaves the pass-to-pass set. Run
   verification as an unprivileged user if such tests matter.
