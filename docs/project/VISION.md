@@ -25,9 +25,11 @@ owns the current design.
 
 Be explicit about what a study can detect. Published comparisons find that most
 skills change pass rates by a few points at most, while cost changes are easy to
-measure. A small study can show that a skill does not activate, costs without a
-measurable change, harms, or clearly helps. It cannot separate a small gain from
-none, and a report says so beside each verdict.
+measure. A small study can show that a skill does not activate, harms, or clearly
+helps, and what it costs. It cannot separate a small gain from none. Calling a
+skill's effect negligible needs a margin declared in advance and an interval
+inside it; otherwise the outcome is inconclusive, and a report says so beside
+each verdict.
 
 Evaluate each skill as its author shipped it, preserving its references, scripts,
 assets and required resources. If a package requires a broader workflow, evaluate

@@ -75,10 +75,15 @@ both. Subscription login only. Own as little as the objective needs.
      affect code. It names the skill explicitly, as a best case. A skill that
      changes nothing when forced is a candidate to remove.
 3. **Verdicts, not point estimates.** A stage reports one of: does not activate,
-   costs without a measurable change, harms, helps, or inconclusive. A gain below
+   costs without a measurable change, harms, helps, or inconclusive. "Costs
+   without a measurable change" requires the interval to lie inside an
+   equivalence margin fixed in the plan. An interval that spans both zero and a
+   worthwhile gain is inconclusive, and is reported with the measured cost and
+   the interval; it is not a reason to remove a skill by itself. A gain below
    about 10 points per skill cannot be told from zero at an affordable task
-   count. Such a skill is reported as costing without a measurable change, with
-   its cost and the interval. The report states this limit beside every verdict.
+   count, so many pass-rate results will be inconclusive. The plan states how
+   the maintainer decides in that case, from cost, activation and judgment. The
+   report states this limit beside every verdict.
 4. **Outcomes.** Tokens, time, activation, hidden-test pass, pass-to-pass
    regressions and partial fail-to-pass counts are reported separately. Pass rate
    carries an interval and is not the headline of a small study. Behaviour
