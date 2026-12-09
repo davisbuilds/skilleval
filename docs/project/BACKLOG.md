@@ -27,11 +27,6 @@ Ordered by dependency. [DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-ins
 owns the design; [ROADMAP.md](ROADMAP.md#now-three-checks-before-building) owns
 the sequence.
 
-- **Adopt Harbor:** the runner check passed on 2026-12-09 with Harbor 0.27.0
-  on a dedicated local container VM. Harbor sends telemetry unless
-  `HARBOR_TELEMETRY=0`. **Decision needed** before building against the runner:
-  adopt Harbor, and if so, choose the package dependency or separately pinned
-  installation, the version to pin, and the telemetry setting.
 - **Task-supply check:** 617 mined candidates were reduced to 13 tasks by hand
   reading. Validate a sample automatically, with three states per candidate
   (base, base plus the fix's tests, base plus tests plus fix), and report the
@@ -61,8 +56,9 @@ Start these after the checks report. Each depends on their results.
   Assess whether retaining real descriptions would change activation and
   propose the inert arm in the study plan.
 - **Activation telemetry on Codex:** the comparison needs to know, per attempt,
-  whether any skill body was read. Confirm what the client reports under natural
-  discovery; the earlier canary exercised no skill arm.
+  which skill bodies were read, separately for the main run and each subagent.
+  Harbor keeps the native rollout; the runner check found one unprompted read in
+  it. Confirm that subagent rollouts are retained too.
 - **Task generator:** emit the adopted runner's task format from a fix commit,
   with fail-to-pass and pass-to-pass sets derived from repeated,
   machine-readable per-test results in the verifier environment. The
@@ -83,10 +79,6 @@ Start these after the checks report. Each depends on their results.
   [retirement sequence](ROADMAP.md#next-stack-comparison) in a separate change
   that names the replay and isolation capability
   lost. Until then those parts take bug fixes only.
-- **Solver subagents:** on the maintainer's main machine most Codex skill reads
-  happen inside subagents that interactive sessions start (175 of 287 subagent
-  sessions over 30 days read a skill). Propose whether solvers may use subagents
-  and, if enabled, how the comparison will capture their skill reads.
 - **Verifier user:** the verifier runs as root, so a test that expects a
   permission error can fail at base and leave the pass-to-pass set. This was
   the verifier user in the 2026-12-09 Harbor 0.27.0 check. Record the effective
