@@ -16,11 +16,12 @@ supported grading and a prespecified comparison design suited to that claim.
 
 ## Start with the decision and the work
 
-State the decision before collecting tasks: for a pinned skill, model and harness,
-what real work would someone delegate, and what improvement would make the skill
-worth using? Keep accepted outcomes, serious regressions, verification quality,
-tokens, time and conditional cost separate. Specify a combined utility or numeric
-weights only when a real decision supplies their meaning, before seeing results.
+State the decision before collecting tasks: for a pinned skill or installed
+stack, model and harness, what real work would someone delegate, and what
+improvement would make the skills worth the context they consume? Keep accepted
+outcomes, serious regressions, verification quality, tokens, time and conditional
+cost separate. Specify a combined utility or numeric weights only when a real
+decision supplies their meaning, before seeing results.
 
 The starting material is an **ordinary work record**, not a generated list of
 assertions. Retain the original request/issue, observable symptom or desired
@@ -156,9 +157,9 @@ acceptance-map scope and brief sufficiency, representative verdict and label
 audits, specification-quality audits and grader qualification for scored admission.
 
 Policy is provider-agnostic: task agents, judges and reviewers may each use the
-Codex or Claude route, chosen per study and declared before dispatch. v0 uses
-Codex throughout
-([DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)). The invariant
+Codex or Claude route, chosen per study and declared before dispatch. The stack
+comparison uses Codex throughout
+([DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)). The invariant
 is session independence: the reviewer starts a fresh model session from the
 retained evidence, with no exposure to the producing or judging session's context,
 and records its own verdicts before seeing the primary judgment. Preserve both
@@ -273,6 +274,48 @@ METR's hierarchical bootstrap across families, tasks and attempts is one concret
 precedent. It does not eliminate external-validity uncertainty or make intervals
 reliable with too few independent groups. Until the population and grader support
 inference, report task-level descriptive results. [METR methods](https://metr.org/blog/2025-03-19-measuring-ai-ability-to-complete-long-tasks/)
+
+## What a small study can detect
+
+Size the claim to the sample before running. The figures below come from a
+simulation with widely spread task base rates and a paired analysis by task;
+they are planning estimates, not measurements of any skill.
+
+| Tasks × repetitions per arm | 95% interval on the pass-rate difference | Chance of detecting a 12-point gain | Chance of detecting an 18-point gain |
+| --- | --- | --- | --- |
+| 10 × 3 | about ±18 points | 8% | 16% |
+| 20 × 3 | about ±13 points | 30% | 66% |
+| 40 × 3 | about ±9 points | 68% | 96% |
+| 80 × 3 | about ±6 points | 96% | 100% |
+
+More repetitions help less than more tasks, because differences between tasks
+dominate the variance. Tasks from one repository are not independent, so a pool
+drawn from few repositories is worth fewer tasks than its count. With fewer than
+a few hundred observations, prefer exact or Bayesian intervals to normal
+approximations ([Don't Use the CLT in LLM Evals](https://arxiv.org/abs/2503.01747)).
+
+Published comparisons put most skills' pass-rate effect within a few points of
+zero ([sources](SOURCES.md#field-survey-2026-12-07)). So a small study reports
+verdicts it can support: the skill does not activate, costs without a measurable
+change, harms, helps, or the result is inconclusive. "No measurable change"
+needs a declared equivalence margin; a wide interval around zero is
+inconclusive, not evidence of no effect. Token and time differences are
+continuous and paired, and reach significance at sample sizes where pass rate
+does not.
+
+Include these controls in any skill comparison:
+
+- An inert arm of matching size. Added context alone has shifted both outcomes
+  and cost in published placebo-controlled comparisons.
+- Activation recorded per attempt. Without an explicit request, reported
+  activation ranges from 41% to 62% of eligible tasks, so an unactivated skill
+  was never tested.
+- Pinned model, client version and effort, recorded from the effective
+  configuration and not from the request.
+- Arms interleaved in random order, each attempt in a fresh workspace.
+- Hidden tests supplied only after the solver finishes, with solver edits to
+  test files reverted before grading.
+- Matched resources and timeouts across arms.
 
 ## Tools and current boundary
 

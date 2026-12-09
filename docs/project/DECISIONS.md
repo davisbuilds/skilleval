@@ -5,9 +5,153 @@ reveal. Each records its evidence and the conditions that reopen it.
 [ROADMAP.md](ROADMAP.md) owns current sequencing; [MEASUREMENT.md](MEASUREMENT.md)
 owns comparison design and spend policy.
 
+## DR-2026-12-08: Measure an installed skill stack in stages, on borrowed infrastructure
+
+Status: proposed on 2026-12-08 from the maintainer's stated direction; merging
+this record accepts it. It replaces the study design and the run command of
+[DR-2026-12-04](#dr-2026-12-04-single-skill-v0-before-platform-breadth) before
+any arm was dispatched. That record's narrowing, freezes and guardrail stand.
+
+### Context
+
+DR-2026-12-04 delivered its first two steps. The host-native route passed its
+canary, `native check` runs hidden tests inside the solver sandbox, and 13
+bug-fix tasks from the maintainer's repositories validated: each hidden test
+fails at the base and passes at the reference fix. Five findings arrived before
+the first ON/OFF attempt.
+
+- **The planned study could not answer its question.** With 10 evaluation tasks
+  and 3 repetitions per arm, a simulated paired comparison detects an 18-point
+  pass-rate gain about one time in six, and its 95% interval is about ±18
+  points. Detecting a 10-point gain needs roughly 85 tasks at 3 repetitions
+  ([Miller](https://arxiv.org/abs/2411.00640)). Cost and time differences are
+  continuous and paired, so the same runs estimate them well.
+- **Published effects are smaller than that.** A study of 98 skills with explicit
+  invocation on two coding agents reports a mean pass-rate change of +0.34
+  points, with 92 skills showing no significant effect
+  ([SWE-Skills-Bench](https://arxiv.org/abs/2603.15401)). Repository context
+  files changed success insignificantly and raised cost by about 20%
+  ([Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988)). Gains near 16 points
+  come from curated task-specific knowledge
+  ([SkillsBench](https://arxiv.org/abs/2602.12670)). Without an explicit
+  request, reports put skill activation between 41% and 62% of eligible tasks.
+  [SOURCES.md](SOURCES.md#field-survey-2026-12-07) records how each figure was
+  checked.
+- **The host sandbox bounds task fidelity.** In one task's repository, 25 of 146
+  test files fail at the base inside the sandbox, and 22 of those open a local
+  listener. The sandbox denies sockets. The host runs real loopback services, so
+  opening loopback would let solver code reach them. Each repository also needed
+  hand fixes to interpreter paths and read grants.
+- **Hand screening, not supply, limits the task count.** Mining found 617
+  candidate fix commits that change both tests and source. Reading 49 by hand
+  produced the 13 tasks.
+- **Maintained projects now cover most of what this repository built.** A
+  container runner with separate grading, network policy and per-run skills, the
+  fail-to-pass and pass-to-pass validity rules, placebo-controlled skill
+  comparisons and static skill checks all exist as open source. None surveyed
+  derives hidden-test tasks from a maintainer's own commits and grades them under
+  real isolation.
+
+The maintainer restated the objective on 2026-12-08. First: does my own installed
+skill stack earn the context it consumes and change outcomes on my own work?
+Second: the same for popular public skill collections. General claims come after
+both. Subscription login only. Own as little as the objective needs.
+
+### Decision
+
+1. **Unit of evaluation.** The first unit is the installed stack, not one skill.
+   A collection from another author is evaluated the same way, as an alternative
+   stack on the same tasks.
+2. **Three stages, cheapest first.**
+   - **Inventory** covers every skill and spends no model quota. It records the
+     tokens each skill's listing adds to every request, the size of its body,
+     overlapping descriptions, and how often it activates in the maintainer's
+     real sessions.
+   - **Stack comparison** is one paired study on tasks from the maintainer's own
+     commits. Its arms are no skills, the stack installed, and an inert stack of
+     the same size. Skills are discovered naturally, because that is how the
+     context cost is paid.
+   - **Single-skill follow-up** covers only skills that activate and plausibly
+     affect code. It names the skill explicitly, as a best case. A skill that
+     changes nothing when forced is a candidate to remove.
+3. **Verdicts, not point estimates.** A stage reports one of: does not activate,
+   costs without a measurable change, harms, helps, or inconclusive. "Costs
+   without a measurable change" requires the interval to lie inside an
+   equivalence margin fixed in the plan. An interval that spans both zero and a
+   worthwhile gain is inconclusive, and is reported with the measured cost and
+   the interval; it is not a reason to remove a skill by itself. A gain below
+   about 10 points per skill cannot be told from zero at an affordable task
+   count, so many pass-rate results will be inconclusive. The plan states how
+   the maintainer decides in that case, from cost, activation and judgment. The
+   report states this limit beside every verdict.
+4. **Outcomes.** Tokens, time, activation, hidden-test pass, pass-to-pass
+   regressions and partial fail-to-pass counts are reported separately. Pass rate
+   carries an interval and is not the headline of a small study. Behaviour
+   changes are evidence about mechanism, not about benefit.
+5. **Controls no stage skips.** An inert arm of matching size; activation
+   recorded per attempt; pinned model, client and effort; arms interleaved in
+   random order in fresh workspaces; tasks, outcomes and the verdict rule written
+   before any arm runs; screening runs never reused as arm data.
+6. **Tasks.** Tasks come from the maintainer's own fix commits. Validity follows
+   the field's rule: fail-to-pass and pass-to-pass sets computed in the grading
+   environment itself, at the base and at the reference fix, repeated to drop
+   unstable tests. Tests that cannot run there fall out without a hand-kept
+   list. Derivation is automated so the pool can reach dozens of tasks. The 13
+   validated tasks seed it.
+7. **Ownership.** This repository owns three things: deriving tasks from a
+   maintainer's commits, defining the arms, and the report. It borrows the
+   runner, isolation, agent adapters, transcript capture, validity rules,
+   statistics and static checks from maintained projects. Record each adoption
+   in [SOURCES.md](SOURCES.md) before depending on it.
+8. **Credentials.** Solvers use a subscription login. Evaluation runs use a
+   login dedicated to them, never the maintainer's working login.
+9. **Three checks precede any build.**
+
+| Check | Passes when | If it fails |
+| --- | --- | --- |
+| Inventory of the installed stack | Listing cost, body sizes, overlaps and real-session activation are reported for every installed skill | Report which measure is unavailable and why |
+| Runner | One task from the repository with listener-based tests runs on the candidate container runner on the maintainer's machine: the image builds, the tests the host sandbox blocks pass, the solver runs on a dedicated subscription login with general internet denied, a skill can be added per run, and usage and transcript are retained | Name the failing property, then choose between another runner, a bare container under existing code, or the host route with its stated limits |
+| Task supply | Automated validation runs over a sample of mined candidates with no hand reading, and reports the yield and each rejection reason | The stack comparison uses the tasks that exist and reports what it can detect |
+
+10. **After the checks**, write the stack comparison's plan and record it here
+    as an amendment. Retire code that an adopted runner replaces in a separate
+    change that names the replay capability lost.
+
+### What this replaces
+
+- The single-skill study in decision 1 of DR-2026-12-04 is not dispatched. Its
+  validated tasks, canary evidence and difficulty screen are kept.
+- The `skilleval run` command in decision 3 is on hold. An adopted runner
+  supplies repeated unattended attempts; the quota reserve still applies.
+- "Natural discovery is a later experiment" no longer holds: the stack
+  comparison uses it.
+- Where a revisit trigger or amendment in DR-2026-12-04 says "v0 is complete",
+  read "the stack comparison has reported". The three model tiers carry over as
+  strata only if the plan amendment keeps them.
+
+### On hold until the runner check concludes
+
+The host solver route, `native check`, prepared solver environments and the
+study controller take bug fixes only. They remain the fallback if no runner
+passes.
+
+### Revisit
+
+- No runner passes the check.
+- The supply check yields too few tasks for the stack comparison to detect harm
+  or a large gain.
+- The inventory shows the stack almost never activates in real sessions. The
+  stack comparison then measures listing cost alone, and single-skill follow-up
+  moves ahead of it.
+- Paying per request through an API key becomes acceptable, which widens the
+  runner choice and gives exact cost accounting.
+
 ## DR-2026-12-04: Single-skill v0 before platform breadth
 
-Status: accepted by the maintainer on 2026-12-04.
+Status: accepted by the maintainer on 2026-12-04. Decision 1's study design and
+decision 3's run command were replaced before dispatch by
+[DR-2026-12-08](#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure).
+The narrowing, the canary gate, the freezes and the guardrail stand.
 
 ### Context
 

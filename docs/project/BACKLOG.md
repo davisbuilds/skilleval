@@ -12,44 +12,65 @@ coordination helps, keeping one detailed owner rather than parallel checklists.
 Remove resolved concerns; roadmap owns selected direction and Git owns routine
 shipped history. Private provenance stays outside public entries and issues.
 
-## Now: single-skill v0
+## Now: checks before building
 
-Ordered by dependency. [DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
-owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
+Ordered by dependency. [DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
+owns the design; [ROADMAP.md](ROADMAP.md#now-three-checks-before-building) owns
+the sequence.
 
-- **Existing-suite outcome and ON-arm skill reads:** `native check` runs a task's
-  hidden test on base, reference and candidate workspaces in the solver sandbox.
-  The v0 outcome also needs "no new failures in the existing suite", which is not
-  built. Repository snapshots carry no Git metadata and the sandbox denies
-  sockets, so suites already fail some tests at the base, and a fix commit can
-  change an existing test's expectation. Define a new failure as one outside
-  the base's and the reference fix's failures, with the base's test files
-  restored over the candidate, and give `native check` a way to compare failing
-  test names. The canary did not exercise an ON arm. The first development pair
-  must show that the solver can read installed skill resources through the
-  `skills` grant.
-- **Study runs do not pass prepared environments or run checks:** the study
-  controller dispatches host solver attempts without an environment and leaves
-  checking to separate commands. The unattended run command below must pass each
-  task's environment and run its `native check` per attempt.
-- **v0 task screen:** select about 15 real bug fixes whose fix commit adds a
-  fail-to-pass test: 3 for development and about 12 frozen for evaluation, from
-  at least three repositories. Write the selection and exclusion rule first and
-  keep rejected candidates and reasons. Select on task properties (fix size,
-  diagnosis needed, self-contained test suite), never on arm outcomes. Prefer
-  work published after the model's training cutoff and record exposure. Each
-  task's hidden test must fail at base and pass at the reference fix. Briefs come
-  from the original issue or PR text without the fix.
-- **Unattended run command:** one `skilleval run` executes a frozen plan with a
-  provider quota reserve, a maximum number of attempts, a start-time cutoff and
-  per-attempt timeouts, appending attempt records ([quota reserve](MEASUREMENT.md#quota-reserve)).
-  It replaces controllers written for individual runs. Reuse the study
-  controller's plan, order and retry semantics.
-- **v0 report:** one markdown report with per-task results, the paired
-  difference in pass rate with uncertainty resampled by task, the token and time
-  ratios, failures, unknowns and fresh-session audit disagreements. Record
-  completed independent reviews rather than a pending status (see the judge
-  reliability entry below).
+- **Inventory of the installed stack:** nobody has measured what the installed
+  skills cost per request, how their descriptions overlap, or how often each
+  activates in real sessions. Measure all three without model quota. Vet any
+  third-party scanner before running it, and record the tool and version used.
+- **Runner check:** the host sandbox denies sockets and needs hand fixes per
+  repository. Run one task with listener-based tests on a maintained container
+  runner against the pass conditions in the decision record. Still unverified:
+  that the task repositories' tests pass on Linux ARM64 containers; that network
+  allowlisting enforces on the local container VM; which hosts a
+  subscription-login solver needs; and that a containerised run does not rotate
+  the login it was given.
+- **Task-supply check:** 617 mined candidates were reduced to 13 tasks by hand
+  reading. Validate a sample automatically, with three states per candidate
+  (base, base plus the fix's tests, base plus tests plus fix), and report the
+  yield and rejection reasons.
+- **Dedicated evaluation login:** runners copy the solver's login file into each
+  container, and the provider warns against sharing one login across concurrent
+  jobs. Create a login used only for evaluation before the runner check.
+
+## Next: stack comparison
+
+Start these after the checks report. Each depends on their results.
+
+- **Plan and verdict rule (maintainer decision):** fix the tasks, arms, outcomes
+  and thresholds before any arm runs: what counts as "does not activate", the
+  equivalence margin for "no measurable change", and how cost weighs against a
+  gain too small to detect. Record the plan as an amendment to the decision.
+- **Inert stack arm:** build a stack with the same listings and body sizes and no
+  usable guidance, so added context is not credited to skill content. Decide
+  whether the inert listings keep the real descriptions, since matching
+  descriptions invite activation.
+- **Activation telemetry on Codex:** the comparison needs to know, per attempt,
+  whether any skill body was read. Confirm what the client reports under natural
+  discovery; the earlier canary exercised no skill arm.
+- **Task generator:** emit the adopted runner's task format from a fix commit,
+  with fail-to-pass and pass-to-pass sets computed in the grading environment and
+  repeated to drop unstable tests. `native check` and the file-level probe
+  established the method on the host route. The field computes these per test,
+  which needs each runner's machine-readable output.
+- **Brief or test repair (maintainer decision):** when a fix's tests assert
+  choices beyond the reported symptom, the current rule adapts the tests by
+  hand. Published practice instead keeps tests fixed and adds the required
+  behaviour and interface names to the brief, then checks that a blind solver
+  can pass from the brief alone. Choose one rule before generating tasks at
+  scale.
+- **Retire replaced code:** once a runner is adopted, list what it replaces (the
+  study controller, the host solver route, prepared environments, the VM and
+  gateway stack) and remove it in a change that names the replay capability
+  lost. Until then those parts take bug fixes only.
+- **Skills hidden tests cannot judge:** image, note-taking, screenshot and
+  interface-design skills do not change bug-fix outcomes. Decide per skill
+  whether the stack comparison's cost and activation evidence is enough or a
+  different task kind is needed.
 
 ## Open
 
@@ -57,7 +78,7 @@ owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
   stream emitted 1 of 6 code-mode tool calls in the 2026-12-04 canary, while the
   native rollout recorded all 6. Host-route reports derive `commands`,
   `command_count` and command chronology from that stream, so they undercount.
-  Before v0 reports use command evidence, derive it from retained rollouts, as
+  Before any report uses command evidence, derive it from retained rollouts, as
   `native canary` now does, and label the source.
 - **Judge reliability and label audit:** independently audit authored labels,
   native verdicts and disagreements. The earlier tiny-control audit was retired
@@ -172,7 +193,8 @@ only when its subsystem's revisit trigger is met.
   provider-agnostic [review policy](MEASUREMENT.md#independent-review) needs that
   route so task agents, judges and reviewers can each use either provider. Spend
   is subscription quota only, under a quota reserve
-  ([model spend](MEASUREMENT.md#model-spend)). Provider expansion follows v0.
+  ([model spend](MEASUREMENT.md#model-spend)). Provider expansion follows the
+  stack comparison.
 - **Synthesis follow-through:** the explicit native synthesis pipeline now turns
   selected handoff evidence into an attributed browser review. Extend selection
   adapters beyond specification handoffs and automate response follow-through

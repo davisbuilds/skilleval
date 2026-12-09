@@ -129,7 +129,7 @@ permissions; it does not claim the VM boundary described below. Native records
 and generated documents use the shared artifact envelope. See
 [RESEARCH.md](RESEARCH.md) for selection and observed-setting limits.
 
-The v0 study's solvers select `codex-host-solver-v1`. It renders a native Codex
+Host-native code-task solvers select `codex-host-solver-v1`. It renders a native Codex
 permission profile that limits sandboxed reads to the workspace, the platform
 minimum, `/opt/homebrew`, `/usr/local` and the installed skill. The platform
 minimum grants the shared `/private/tmp` and `/private/var/tmp`; the profile denies

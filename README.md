@@ -1,19 +1,23 @@
 # skilleval
 
-Measure what an agent skill changes: task quality, outcomes, tokens, cost, and
-time compared with the same agent without the skill.
+Find out whether the agent skills you keep installed earn the context they
+consume and change outcomes on your own work.
 
 Skilleval is a local-first evaluation toolkit for people choosing, maintaining,
-or studying agent skills. It starts with explicit skill ON/OFF comparisons on
-captured tasks, preserves each attempt, and combines executable checks with
-source-grounded LLM judgments and human review.
+or studying agent skills. It compares the same agent with and without skills on
+tasks taken from real work, preserves each attempt, and reports outcomes
+alongside tokens, cost and time.
 
-**Status: experimental.** Review, repair, and writing development workflows run
-end to end. Independent grader calibration, a representative task population,
-and scored-study admission remain open. The examples exercise the instrument;
-they do not establish that a skill helps or that the grader is generally reliable.
-Current focus is one credible ON/OFF result for one skill; see the
-[decision record](docs/project/DECISIONS.md) for what is frozen meanwhile.
+**Status: experimental, and changing direction.** As of 2026-12-08 the project
+is moving to a staged design: a no-cost inventory of what each installed skill
+costs and whether it activates, then a comparison of a whole installed stack
+against none and against an inert stack, then single-skill follow-ups. It is
+also moving execution onto a maintained runner instead of its own. The
+[decision record](docs/project/DECISIONS.md) owns that design and the three
+checks that precede any build; the [roadmap](docs/project/ROADMAP.md) owns the
+sequence. No skill comparison has been completed, so nothing here establishes
+that a skill helps. The sections below describe the existing tooling, most of
+which is frozen or on hold.
 
 ## What it does
 
@@ -41,9 +45,9 @@ execution uses native Codex in fresh smolvm guests and a bounded host inference
 gateway. Judges and synthesis also support
 [Claude Code subscription / Opus](docs/system/CLAUDE-JUDGES.md), with the native
 client on the host and investigation tools confined to a fresh VM. The selected skill is the treatment; ordinary task
-context and capabilities stay comparable. Natural skill discovery is a separate,
-later experiment. See the [vision](docs/project/VISION.md) for the comparison
-principles and [roadmap](docs/project/ROADMAP.md) for priorities.
+context and capabilities stay comparable. Natural discovery and explicit
+invocation are separate treatments. See the [vision](docs/project/VISION.md) for
+the comparison principles and [roadmap](docs/project/ROADMAP.md) for priorities.
 
 ## Start locally
 

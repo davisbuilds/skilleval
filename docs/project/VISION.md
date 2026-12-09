@@ -1,39 +1,60 @@
 # Vision
 
-Skilleval should answer a practical question: whether a skill consistently improves
-the decisions, artifacts, and working habits of an already-capable agent, and
-whether that improvement pays for its overhead. Compare explicit skill use with
-the same agent without it on realistic, relevant work, measuring task quality and
-outcomes alongside token consumption, cost and time. Its first audience is people
-choosing, maintaining or evaluating skills for work they actually delegate.
+Skilleval should answer a practical question for someone who keeps agent skills
+installed: do these skills earn the context they consume, and do they change
+outcomes on the work I actually delegate? Every installed skill adds its listing
+to every request and its body when it activates. That cost is certain. The
+benefit has to be shown. Compare the same agent with and without the skills on
+realistic, relevant work, measuring outcomes alongside tokens, cost and time.
+The first audience is a person deciding which skills to keep, revise or remove.
+Claims about skills in general come second.
 
 This is a standalone evaluator for independently supplied skills from any source.
 No particular skill collection is privileged, and comparing an adaptation with
-its upstream version is outside the initial scope. The initial experiment is
-one pinned skill ON versus OFF. Source popularity can motivate selection; it
-does not establish quality or effectiveness.
+its upstream version is outside the initial scope. Source popularity can motivate
+selection; it does not establish quality or effectiveness.
 
-Start with a single independently usable skill, preserving its own references,
-scripts, assets and required resources. Prefer packages that can be evaluated
-faithfully without other skills or a larger orchestration workflow. If a package
-requires that broader workflow, defer it rather than removing required behavior
-and calling the result an evaluation of the original skill. A single workflow
-skill can be evaluated through its artifact and that artifact's downstream use.
-Declare which stage receives the skill and keep downstream capabilities comparable.
-Multi-skill and broader workflow treatments come later as separate comparisons.
+Work in stages, cheapest first. An inventory measures what every installed skill
+costs per request, how skills overlap, and how often each activates in real
+sessions. A stack comparison then runs the whole installed stack against no
+skills and against an inert stack of the same size. A collection from another
+author is an alternative stack on the same tasks. Single-skill comparisons
+follow only for skills that activate and plausibly affect the work.
+[DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
+owns the current design.
+
+Be explicit about what a study can detect. Published comparisons find that most
+skills change pass rates by a few points at most, while cost changes are easy to
+measure. A small study can show that a skill does not activate, harms, or clearly
+helps, and what it costs. It cannot separate a small gain from none. Calling a
+skill's effect negligible needs a margin declared in advance and an interval
+inside it; otherwise the outcome is inconclusive, and a report says so beside
+each verdict.
+
+Evaluate each skill as its author shipped it, preserving its references, scripts,
+assets and required resources. If a package requires a broader workflow, evaluate
+it within that workflow or defer it; do not remove required behavior and call the
+result an evaluation of the original skill. A single workflow skill can be
+evaluated through its artifact and that artifact's downstream use. Declare which
+stage receives the skill and keep downstream capabilities comparable.
 
 The unit of work is a reproducible task with an explicit environment and evidence
 contract. The unit of comparison is a matched experiment with a vanilla baseline,
 a precisely identified skill treatment, repeated attempts, and separately
 versioned assessments. Preserve execution failures, missing observations, novel
-findings, and inconclusive comparisons. ON explicitly requests use of the selected
-skill through the harness's supported invocation route; OFF supplies the same
-task without that skill or request. Keep the task brief, ordinary repository
-guidance, environment, model/effort, capabilities and budget policy comparable.
-Freeze the minimal invocation difference and complete skill package. If supplied
-helpers change capabilities, declare that package treatment rather than attributing
-its whole effect to prose. Record consultation failures without discarding them.
-Natural discovery and selection are a later, separately identified experiment.
+findings, and inconclusive comparisons. Natural discovery and explicit invocation
+are different treatments and answer different questions. A stack comparison
+installs the skills and lets the agent discover them, because that is how the
+context cost is paid. A single-skill comparison may name the skill through the
+harness's supported invocation route, as a best case; its OFF arm supplies the
+same task without that skill or request. Record which treatment a result used
+and whether each attempt activated a skill. Include an inert arm of matching
+size, so an effect of added context is not credited to a skill's content. Keep
+the task brief, ordinary repository guidance, environment, model/effort,
+capabilities and budget policy comparable. Freeze the complete skill packages
+and any invocation difference. If supplied helpers change capabilities, declare
+that package treatment rather than attributing its whole effect to prose. Record
+consultation failures without discarding them.
 
 Task-specific context exclusions are an explicit intervention, not the default
 meaning of vanilla. When prior artifacts are deliberately withheld, freeze the
@@ -106,11 +127,13 @@ made, and what a comparison can support. A result can be useful when it shows no
 clear difference. Generic methodological overlap with vanilla is a legitimate
 outcome, not a reason to change the scoring after seeing results.
 
-The project owns experimental contracts, task/environment packaging, evidence,
-grading, and analysis. Skills remain independently versioned inputs. Repositories
-providing task evidence remain independent projects. Import useful existing logic
-through explicit, documented interfaces; do not depend on sibling checkouts or
-carry forward their entire runners.
+The project owns as little as the question needs: deriving tasks from a
+maintainer's own commits, defining the comparison arms, and reporting what a
+result supports. It borrows execution, isolation, agent adapters, transcript
+capture, task-validity rules, statistics and static skill checks from maintained
+projects, and records each adoption with its source and license. Skills remain
+independently versioned inputs. Repositories providing task evidence remain
+independent projects. Do not depend on sibling checkouts.
 
 Executable checks establish objective outcomes where possible. Semantic judges
 assess claims against source and observations, with evidence citations and an
@@ -121,6 +144,6 @@ alone is the authority on review quality. Judge reliability must itself be
 measured before a score is used to rank skills.
 
 Initial non-goals: a universal benchmark leaderboard, automatic skill optimization,
-multi-tenant hosted execution, an agent framework, or a new virtualization engine.
-Python owns the experiment core; TypeScript is reserved for a later evidence and
-review UI; native task tooling remains in its original language.
+multi-tenant hosted execution, an agent framework, a task runner, or an isolation
+engine. Python owns the experiment core; TypeScript is reserved for a later
+evidence and review UI; native task tooling remains in its original language.

@@ -1,5 +1,9 @@
 # Explicit-use pilot candidates
 
+> **Historical.** [DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
+> moved the project to a staged stack evaluation. The selections below predate
+> it and are kept as candidates for later single-skill comparisons.
+
 ## Current selection direction
 
 As of **2026-11-08**, prioritize a routine `write-spec` comparison on outstanding
