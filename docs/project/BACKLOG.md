@@ -18,24 +18,21 @@ Ordered by dependency. [DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-ins
 owns the design; [ROADMAP.md](ROADMAP.md#now-three-checks-before-building) owns
 the sequence.
 
-- **Inventory of the installed stack:** nobody has measured what the installed
-  skills cost per request, how their descriptions overlap, or how often each
-  activates in real sessions. Measure all three without model quota. Vet any
-  third-party scanner before running it, and record the tool and version used.
-- **Runner check:** the host sandbox denies sockets and needs hand fixes per
-  repository. Run one task with listener-based tests on a maintained container
-  runner against the pass conditions in the decision record. Still unverified:
-  that the task repositories' tests pass on Linux ARM64 containers; that network
-  allowlisting enforces on the local container VM; which hosts a
-  subscription-login solver needs; and that a containerised run does not rotate
-  the login it was given.
+- **Adopt Harbor (maintainer decision):** the runner check passed with Harbor
+  0.27.0 on a dedicated local container VM. Decide whether skilleval depends on
+  the Harbor package or drives a separately pinned Harbor install, and at which
+  version. Harbor sends telemetry unless `HARBOR_TELEMETRY=0`.
 - **Task-supply check:** 617 mined candidates were reduced to 13 tasks by hand
   reading. Validate a sample automatically, with three states per candidate
   (base, base plus the fix's tests, base plus tests plus fix), and report the
-  yield and rejection reasons.
-- **Dedicated evaluation login:** runners copy the solver's login file into each
-  container, and the provider warns against sharing one login across concurrent
-  jobs. Create a login used only for evaluation before the runner check.
+  yield and rejection reasons. The runner check did this for one task with
+  Harbor's no-op agent for the base state and its oracle agent for the fix.
+- **Login refresh guard:** Harbor copies the subscription login into each
+  container and never writes it back. A run made near the client's refresh
+  point (about eight days after the last refresh) could refresh inside the
+  container and leave the host copy stale. Add a preflight that records the
+  refresh state and refuses, or refreshes the host login first, near that
+  point. The runner check did not exercise a refresh.
 
 ## Next: stack comparison
 
@@ -67,6 +64,14 @@ Start these after the checks report. Each depends on their results.
   study controller, the host solver route, prepared environments, the VM and
   gateway stack) and remove it in a change that names the replay capability
   lost. Until then those parts take bug fixes only.
+- **Solver subagents:** on the maintainer's main machine most Codex skill reads
+  happen inside subagents that interactive sessions start (175 of 287 subagent
+  sessions over 30 days read a skill). Decide whether solvers may start
+  subagents, since forbidding it removes the setting where the stack does most
+  of its work.
+- **Verifier user:** the verifier runs as root, so a test that expects a
+  permission error fails at base and leaves the pass-to-pass set. Run
+  verification as an unprivileged user if such tests matter.
 - **Skills hidden tests cannot judge:** image, note-taking, screenshot and
   interface-design skills do not change bug-fix outcomes. Decide per skill
   whether the stack comparison's cost and activation evidence is enough or a

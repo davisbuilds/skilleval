@@ -40,7 +40,14 @@ was run end to end. Treat every figure as reported by its authors.
 
 Harbor is the candidate for the
 [runner check](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure).
-It is not adopted until that check passes.
+The check passed on 2026-12-09 with Harbor 0.27.0 (0.28.0 was inside the
+seven-day release cooldown) on a local container VM: allowlist enforcement held
+during the agent phase, the subscription login worked, and `--skill` reached
+Codex's natural discovery. Harbor's adapter copies the login into the container
+and never writes it back. Its installed-version check reads merged stdout and
+stderr, so a warning from a pre-installed Codex reads as the version; task images
+must leave no Codex state behind. Adoption as a dependency awaits a maintainer
+decision.
 
 ### Building and validating tasks from commits
 

@@ -135,6 +135,25 @@ The host solver route, `native check`, prepared solver environments and the
 study controller take bug fixes only. They remain the fallback if no runner
 passes.
 
+### Amendments to this decision
+
+- **Credentials (2026-12-09, maintainer).** Decision 8 and the runner check no
+  longer require a dedicated login. Runs use the working subscription login, and
+  every run records the login's refresh state before and after. A runner that
+  copies the login into a container must not refresh it there: dispatch is
+  refused, or the host login refreshed first, when the login is near the client's
+  refresh point. Add a dedicated login only if a run rotates the working login
+  or runs become concurrent.
+- **Model (2026-12-09, maintainer).** The stack comparison starts with one
+  stratum, the mid-tier Codex model (Terra). Effort stays high, as in the
+  earlier screen. Other tiers follow only if the plan amendment adds them.
+- **Check results (2026-12-09).** The inventory reported every measure. The
+  runner check passed on Harbor; login rotation inside a container was not
+  exercised because the login was not near its refresh point. The parts on hold
+  stay bug-fix-only until the maintainer decides on adopting Harbor.
+  [ROADMAP.md](ROADMAP.md#development-observations-informing-this-sequence)
+  summarizes both.
+
 ### Revisit
 
 - No runner passes the check.
