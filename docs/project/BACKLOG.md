@@ -4,13 +4,22 @@ Ordered by the next evidence gap. Phase dependencies are in [ROADMAP.md](ROADMAP
 
 ## Conventions
 
-Entries state the gap and why it matters, with a useful next step or revisit
-trigger. Date/source volatile claims or label them unmeasured hypotheses. Fix
-small blocking issues inline; retain only durable unresolved work here. Agents
-can work directly from an entry. Use an issue when persistent discussion or
-coordination helps, keeping one detailed owner rather than parallel checklists.
-Remove resolved concerns; roadmap owns selected direction and Git owns routine
-shipped history. Private provenance stays outside public entries and issues.
+- State the gap and why it matters. Add a useful next step or revisit trigger
+  where helpful. Date and source volatile claims or label them unmeasured
+  hypotheses. Fix small blocking issues inline and retain durable unresolved
+  work here.
+- Before starting, check that the gap still exists and that its evidence,
+  assumptions, and revisit trigger apply. Agents can investigate and propose
+  designs directly from an entry. Use **Decision needed** for a choice that
+  requires the maintainer and say when it matters. Gather the evidence needed
+  to support that choice. Approval for a live run, spend, or merge follows its
+  own policy.
+  Add **Done when** when selected work needs an observable completion boundary.
+- Use an issue when persistent discussion or coordination helps. Keep details
+  in one place and keep private provenance outside public entries and issues.
+- When related work lands, refresh the evidence, retain any unresolved
+  remainder, or remove the resolved entry. The roadmap owns selected direction,
+  owning references retain durable rationale, and Git records shipped work.
 
 ## Now: checks before building
 
@@ -18,10 +27,11 @@ Ordered by dependency. [DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-ins
 owns the design; [ROADMAP.md](ROADMAP.md#now-three-checks-before-building) owns
 the sequence.
 
-- **Adopt Harbor (maintainer decision):** the runner check passed with Harbor
-  0.27.0 on a dedicated local container VM. Decide whether skilleval depends on
-  the Harbor package or drives a separately pinned Harbor install, and at which
-  version. Harbor sends telemetry unless `HARBOR_TELEMETRY=0`.
+- **Adopt Harbor:** the runner check passed on 2026-12-09 with Harbor 0.27.0
+  on a dedicated local container VM. Harbor sends telemetry unless
+  `HARBOR_TELEMETRY=0`. **Decision needed** before building against the runner:
+  adopt Harbor, and if so, choose the package dependency or separately pinned
+  installation, the version to pin, and the telemetry setting.
 - **Task-supply check:** 617 mined candidates were reduced to 13 tasks by hand
   reading. Validate a sample automatically, with three states per candidate
   (base, base plus the fix's tests, base plus tests plus fix), and report the
@@ -41,14 +51,15 @@ the sequence.
 
 Start these after the checks report. Each depends on their results.
 
-- **Plan and verdict rule (maintainer decision):** fix the tasks, arms, outcomes
-  and thresholds before any arm runs: what counts as "does not activate", the
-  equivalence margin for "no measurable change", and how cost weighs against a
-  gain too small to detect. Record the plan as an amendment to the decision.
+- **Plan and verdict rule:** use the checks to propose tasks, arms, outcomes,
+  and thresholds. **Decision needed** before dispatch: what counts as "does not
+  activate", the equivalence margin for "no measurable change", and how cost
+  weighs against a gain too small to detect. **Done when** the decision amendment
+  freezes the plan and verdict rule before any arm runs.
 - **Inert stack arm:** build a stack with the same listings and body sizes and no
-  usable guidance, so added context is not credited to skill content. Decide
-  whether the inert listings keep the real descriptions, since matching
-  descriptions invite activation.
+  usable guidance to measure added context separately from skill content.
+  Assess whether retaining real descriptions would change activation and
+  propose the inert arm in the study plan.
 - **Activation telemetry on Codex:** the comparison needs to know, per attempt,
   whether any skill body was read. Confirm what the client reports under natural
   discovery; the earlier canary exercised no skill arm.
@@ -58,12 +69,14 @@ Start these after the checks report. Each depends on their results.
   [December 2026 host probe](ROADMAP.md#development-observations-informing-this-sequence)
   checked stability at file granularity. Per-test extraction for generated
   runner tasks remains open.
-- **Brief or test repair (maintainer decision)** — Decide how to handle tests
-  that assert choices beyond the reported symptom before generating tasks at
-  scale. Earlier work adapted tests by hand. The
+- **Brief or test repair** — Identify tests that assert choices beyond the
+  reported symptom. Earlier work adapted tests by hand. The
   [2026-12-07 survey](SOURCES.md#building-and-validating-tasks-from-commits)
   describes retaining test bytes, specifying required behavior and interface
-  names in the brief, and checking whether a blind solver can pass.
+  names in the brief, and checking whether a blind solver can pass. Use the
+  task-supply sample to identify recurring mismatches. **Decision needed**
+  before generating tasks at scale: when to clarify the brief, adapt the test,
+  or exclude the task.
 - **Retire replaced code** — After the stack comparison reports, identify the
   study controller, host solver, prepared environment, VM and gateway paths the
   adopted workflow can replace. Follow the
@@ -72,9 +85,8 @@ Start these after the checks report. Each depends on their results.
   lost. Until then those parts take bug fixes only.
 - **Solver subagents:** on the maintainer's main machine most Codex skill reads
   happen inside subagents that interactive sessions start (175 of 287 subagent
-  sessions over 30 days read a skill). Decide whether solvers may start
-  subagents, since forbidding it removes the setting where the stack does most
-  of its work.
+  sessions over 30 days read a skill). Propose whether solvers may use subagents
+  and, if enabled, how the comparison will capture their skill reads.
 - **Verifier user:** the verifier runs as root, so a test that expects a
   permission error can fail at base and leave the pass-to-pass set. This was
   the verifier user in the 2026-12-09 Harbor 0.27.0 check. Record the effective
