@@ -12,9 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from skilleval.errors import SkillEvalError
-from skilleval.execution_profiles import CODEX_EFFORTS, CODEX_HOST
+from skilleval.execution_profiles import (
+    CODEX_EFFORTS,
+    CODEX_HOST,
+    ExecutionProfile,
+    HostReadIsolation,
+)
 from skilleval.harnesses.codex import codex_version_identity
 from skilleval.identity import file_digest, object_digest
+from skilleval.solver_environment import SolverEnvironment
 
 EXECUTION_PROFILE = CODEX_HOST.name
 _ROLLOUT = re.compile(r"sessions/\d{4}/\d{2}/\d{2}/rollout-[^/]+\.jsonl\Z")
@@ -22,6 +28,7 @@ _EXECUTION_SOURCES = (
     "codex_host.py",
     "execution_profiles.py",
     "codex_runner.py",
+    "solver_environment.py",
     "native_process.py",
     "runner.py",
     "study.py",
@@ -36,15 +43,27 @@ _EXECUTION_SOURCES = (
 )
 
 
-def _environment(home: Path, codex_home: Path, temporary: Path) -> dict[str, str]:
-    return {
-        "PATH": CODEX_HOST.host_defaults().path,
+def _environment(
+    home: Path,
+    codex_home: Path,
+    temporary: Path,
+    profile: ExecutionProfile | None = None,
+    environment: SolverEnvironment | None = None,
+) -> dict[str, str]:
+    path = (profile or CODEX_HOST).host_defaults().path
+    variables = {
+        "PATH": ":".join((*environment.path, path)) if environment else path,
         "HOME": str(home),
         "CODEX_HOME": str(codex_home),
         "TMPDIR": str(temporary),
         "LANG": "en_US.UTF-8",
         "LC_ALL": "en_US.UTF-8",
     }
+    if environment is not None:
+        variables.update(environment.variables)
+        variables["GOCACHE"] = str(temporary / "go-build")
+        variables["UV_CACHE_DIR"] = str(temporary / "uv-cache")
+    return variables
 
 
 def _binary(binary: Path) -> Path:
@@ -74,8 +93,36 @@ def _probe(binary: Path, args: list[str], home: Path) -> str:
     return result.stdout.decode("utf-8", errors="strict").strip()
 
 
-def host_identity(binary: Path) -> dict[str, Any]:
+def _permission_tables(
+    isolation: HostReadIsolation | None,
+    codex_home: Path,
+    network: bool,
+    extra_reads: tuple[str, ...] = (),
+) -> list[str]:
+    if isolation is None:
+        return []
+    grants = {
+        ":minimal": "read",
+        ":workspace_roots": "write",
+        ":tmpdir": "write",
+        **dict.fromkeys(isolation.read_roots, "read"),
+        **dict.fromkeys(extra_reads, "read"),
+        **dict.fromkeys(isolation.denied, "deny"),
+    }
+    if (codex_home / "skills").is_dir():
+        grants[str(codex_home / "skills")] = "read"
+    name = isolation.permission_profile
+    return [
+        f"[permissions.{name}.filesystem]",
+        *(f"{json.dumps(path)} = {json.dumps(access)}" for path, access in grants.items()),
+        f"[permissions.{name}.network]",
+        f"enabled = {json.dumps(network)}",
+    ]
+
+
+def host_identity(binary: Path, profile: ExecutionProfile | None = None) -> dict[str, Any]:
     """Fingerprint a native executable using only version/help subprocesses."""
+    selected = profile or CODEX_HOST
     resolved = _binary(binary)
     before = file_digest(resolved)
     with tempfile.TemporaryDirectory(prefix="skilleval-codex-identity-") as root:
@@ -91,17 +138,71 @@ def host_identity(binary: Path) -> dict[str, Any]:
     if before != file_digest(resolved):
         raise SkillEvalError("native Codex binary changed during identity probe")
     return {
-        "execution_profile": EXECUTION_PROFILE,
+        "execution_profile": selected.name,
         "hostname": platform.node().split(".")[0],
         "codex_binary": str(resolved),
         "binary_sha256": before,
         "codex_version": version,
         "native_version": native_version,
-        "launch_policy_sha256": object_digest(CODEX_HOST.host_policy()),
+        "launch_policy_sha256": object_digest(selected.host_policy()),
         "execution_sources": {
             name: file_digest(Path(__file__).parent / name) for name in _EXECUTION_SOURCES
         },
     }
+
+
+def sandbox_context(
+    binary: Path,
+    work: Path,
+    home: Path,
+    codex_home: Path,
+    *,
+    profile: ExecutionProfile,
+    environment: SolverEnvironment | None = None,
+) -> tuple[list[str], dict[str, str]]:
+    """Prepare a fresh context that runs one command under the profile's sandbox."""
+    isolation = profile.host_isolation
+    if isolation is None:
+        raise SkillEvalError("host sandbox requires a read-restricted profile")
+    if any(not path.is_absolute() for path in (binary, work, home, codex_home)):
+        raise SkillEvalError("native Codex host paths must be absolute")
+    defaults = profile.host_defaults()
+    resolved = _binary(binary)
+    try:
+        if not work.is_dir() or work.is_symlink() or os.path.lexists(home):
+            raise SkillEvalError("native Codex requires a fresh private host home")
+        if os.path.lexists(codex_home):
+            raise SkillEvalError("native Codex home contains unrelated context")
+        home.mkdir(mode=0o700)
+        temporary = home / "tmp"
+        temporary.mkdir(mode=0o700)
+        codex_home.mkdir(mode=0o700, parents=True)
+        config = "\n".join(
+            (
+                f"approval_policy = {json.dumps(defaults.approval_policy)}",
+                f"sandbox_mode = {json.dumps(defaults.sandbox_mode)}",
+                f"default_permissions = {json.dumps(isolation.permission_profile)}",
+                "[sandbox_workspace_write]",
+                f"network_access = {json.dumps(defaults.network_access)}",
+                *_permission_tables(
+                    isolation,
+                    codex_home,
+                    defaults.network_access,
+                    environment.read_roots if environment else (),
+                ),
+                "",
+            )
+        )
+        descriptor = os.open(
+            codex_home / "config.toml", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+        )
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            output.write(config)
+    except OSError as error:
+        raise SkillEvalError("native Codex fresh context could not be prepared") from error
+    return [str(resolved), "sandbox", "--"], _environment(
+        home, codex_home, temporary, profile, environment
+    )
 
 
 def launch_context(
@@ -115,9 +216,12 @@ def launch_context(
     model: str = "gpt-6.1-sol",
     effort: str = "high",
     web_search: bool = True,
+    profile: ExecutionProfile | None = None,
+    environment: SolverEnvironment | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Prepare fresh context without reading or copying managed credentials."""
-    defaults = CODEX_HOST.host_defaults()
+    selected = profile or CODEX_HOST
+    defaults = selected.host_defaults()
     paths = (binary, work, home, codex_home, auth_path, final_path)
     if any(not path.is_absolute() for path in paths):
         raise SkillEvalError("native Codex host paths must be absolute")
@@ -125,6 +229,9 @@ def launch_context(
         raise SkillEvalError("native Codex requires an explicit model and supported effort")
     if type(web_search) is not bool:
         raise SkillEvalError("native Codex web search selection must be boolean")
+    isolation = selected.host_isolation
+    if isolation is not None and web_search:
+        raise SkillEvalError("read-restricted native Codex cannot enable web search")
     resolved = _binary(binary)
     try:
         if not work.is_dir() or work.is_symlink() or home.exists() or home.is_symlink():
@@ -151,12 +258,25 @@ def launch_context(
                 f"approvals_reviewer = {json.dumps(defaults.approvals_reviewer)}",
                 f"sandbox_mode = {json.dumps(defaults.sandbox_mode)}",
                 f'web_search = "{"live" if web_search else "disabled"}"',
+                *(
+                    [f"default_permissions = {json.dumps(isolation.permission_profile)}"]
+                    if isolation is not None
+                    else []
+                ),
                 "[sandbox_workspace_write]",
                 f"network_access = {json.dumps(defaults.network_access)}",
                 "[skills.bundled]",
                 f"enabled = {json.dumps(defaults.bundled_skills)}",
                 "[features]",
                 *(f"{feature} = false" for feature in defaults.excluded_features),
+                *(
+                    _permission_tables(
+                        isolation,
+                        codex_home,
+                        defaults.network_access,
+                        environment.read_roots if environment else (),
+                    )
+                ),
                 "",
             )
         )
@@ -173,7 +293,7 @@ def launch_context(
         *([] if defaults.shared_daemon else ["--no-daemon"]),
         "exec",
         "--json",
-        "--approve-for-me",
+        *(["--approve-for-me"] if defaults.approvals_reviewer == "auto_review" else []),
         *(["--ignore-rules"] if defaults.ignore_rules else []),
         "--strict-config",
         "--skip-git-repo-check",
@@ -184,7 +304,7 @@ def launch_context(
         "-o",
         str(final_path),
         "-",
-    ], _environment(home, codex_home, temporary)
+    ], _environment(home, codex_home, temporary, selected, environment)
 
 
 def collect_rollouts(

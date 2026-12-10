@@ -1,9 +1,12 @@
 # skilleval
 
-Local-first evaluation of explicit skill ON/OFF on relevant agent tasks. Measure
-quality and outcomes alongside tokens, cost, and time. Python owns the CLI,
-execution, evidence, and grading; native task tools own executable observations.
-TypeScript owns the local results/exception view; the pi adapter is later work.
+Local-first evaluation of whether installed agent skills earn the context they
+consume and change outcomes on real work, measured alongside tokens, cost and
+time. The project owns task derivation from a maintainer's commits, the
+comparison arms and the report, and is moving execution onto a maintained
+runner. Python owns the CLI and existing execution, evidence and grading; native
+task tools own executable observations. TypeScript owns the local
+results/exception view.
 
 ## Documentation map
 
@@ -61,10 +64,18 @@ records still name stay put (`storage status` lists them).
 
 ## Implementation guardrails
 
-- Build toward the current [v0 study](docs/project/DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth).
-  Each PR names the planned run it unblocks and the observed failure that
+- Build toward the [current decision](docs/project/DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure):
+  an inventory, then a stack comparison, then single-skill follow-ups. Until its
+  three checks report, build nothing new; the host solver route, `native check`,
+  prepared environments and the study controller take bug fixes only. Each PR
+  names the check or planned run it unblocks and the observed failure that
   requires it. Frozen subsystems take bug fixes only until their revisit trigger
   is met. Run at most one active study.
+- Borrow before building. Before adding execution, isolation, agent adapters,
+  task-validity rules, statistics or static skill checks, look for a maintained
+  project in the [source register](docs/project/SOURCES.md) or the field, and
+  record what was adopted, its revision and its license. Say what a small study
+  can and cannot detect beside any result.
 - Preserve original evidence. Changed inputs, rubrics, workers, or judgments create
   new generations; never rewrite an earlier result or retroactively qualify it.
   Retirement follows the [retention policy](docs/system/STORAGE.md#retention-policy):
@@ -99,13 +110,14 @@ records still name stay put (`storage status` lists them).
   still apply; add controls for consequential gaps or changed behavior. Collection
   scope should accommodate ordinary repository work; judge requested feature scope
   separately from which files can be retained.
-- Run imported code only inside the VM until the v0 host-native repair route
-  passes its contamination canary; then follow that route's recorded boundary.
-  Trusted research can explicitly select
-  `codex-host-research-v1`: native authentication, provider, transport and context
-  management, with fresh HOME/CODEX_HOME. Do not add a proxy, custom catalog or VM
-  qualification prerequisite to that profile. Runtime/model work is explicitly opt-in;
-  never hide it in ordinary imports, tests, or setup. Keep credentials on the host.
+- Run imported code only inside the VM or under `codex-host-solver-v1`, whose
+  read-restricted boundary passed its live canary. Re-run `native canary` before
+  relying on that route after a Codex binary or profile change. Trusted research
+  can explicitly select `codex-host-research-v1`: native authentication, provider,
+  transport and context management, with fresh HOME/CODEX_HOME. Do not add a
+  proxy, custom catalog or VM qualification prerequisite to that profile.
+  Runtime/model work is explicitly opt-in; never hide it in ordinary imports,
+  tests, or setup. Keep credentials on the host.
 - Keep runtime, image, catalog, and execution source stable while a VM is active;
   cleanup/recovery checks those identities too. Preserve the original route until
   recovery finishes, then prepare new receipts for changed execution code.

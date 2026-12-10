@@ -12,42 +12,79 @@ coordination helps, keeping one detailed owner rather than parallel checklists.
 Remove resolved concerns; roadmap owns selected direction and Git owns routine
 shipped history. Private provenance stays outside public entries and issues.
 
-## Now: single-skill v0
+## Now: checks before building
 
-Ordered by dependency. [DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
-owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
+Ordered by dependency. [DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
+owns the design; [ROADMAP.md](ROADMAP.md#now-three-checks-before-building) owns
+the sequence.
 
-- **Host-native repair route and canary:** v0 solvers run Codex on the host
-  with a disposable HOME/CODEX_HOME, a fresh workspace outside operator
-  checkouts and the native sandbox. `codex-host-research-v1` already runs
-  skill-treated tasks on the host, but repair mode still runs only in the VM.
-  Extend that launch path and reuse the native-context controls rather than
-  adding a broker. Prove the boundary with planted markers in
-  operator configuration, a sibling checkout and the data store, plus a
-  known-positive workspace marker. Run hidden checks on agent-written code under
-  the same sandbox or in a disposable container. If the canary fails, keep the
-  VM route and shrink v0.
-- **v0 task screen:** select about 15 real bug fixes whose fix commit adds a
-  fail-to-pass test: 3 for development and about 12 frozen for evaluation, from
-  at least three repositories. Write the selection and exclusion rule first and
-  keep rejected candidates and reasons. Select on task properties (fix size,
-  diagnosis needed, self-contained test suite), never on arm outcomes. Prefer
-  work published after the model's training cutoff and record exposure. Each
-  task's hidden test must fail at base and pass at the reference fix. Briefs come
-  from the original issue or PR text without the fix.
-- **Unattended run command:** one `skilleval run` executes a frozen plan with a
-  provider quota reserve, a maximum number of attempts, a start-time cutoff and
-  per-attempt timeouts, appending attempt records ([quota reserve](MEASUREMENT.md#quota-reserve)).
-  It replaces controllers written for individual runs. Reuse the study
-  controller's plan, order and retry semantics.
-- **v0 report:** one markdown report with per-task results, the paired
-  difference in pass rate with uncertainty resampled by task, the token and time
-  ratios, failures, unknowns and fresh-session audit disagreements. Record
-  completed independent reviews rather than a pending status (see the judge
-  reliability entry below).
+- **Adopt Harbor (maintainer decision):** the runner check passed with Harbor
+  0.27.0 on a dedicated local container VM. Decide whether skilleval depends on
+  the Harbor package or drives a separately pinned Harbor install, and at which
+  version. Harbor sends telemetry unless `HARBOR_TELEMETRY=0`.
+- **Task-supply check:** 617 mined candidates were reduced to 13 tasks by hand
+  reading. Validate a sample automatically, with three states per candidate
+  (base, base plus the fix's tests, base plus tests plus fix), and report the
+  yield and rejection reasons. The runner check did this for one task with
+  Harbor's no-op agent for the base state and its oracle agent for the fix.
+- **Login refresh guard:** Harbor copies the subscription login into each
+  container and never writes it back. A run made near the client's refresh
+  point (about eight days after the last refresh) could refresh inside the
+  container and leave the host copy stale. Add a preflight that records the
+  refresh state and refuses, or refreshes the host login first, near that
+  point. The runner check did not exercise a refresh.
+
+## Next: stack comparison
+
+Start these after the checks report. Each depends on their results.
+
+- **Plan and verdict rule (maintainer decision):** fix the tasks, arms, outcomes
+  and thresholds before any arm runs: what counts as "does not activate", the
+  equivalence margin for "no measurable change", and how cost weighs against a
+  gain too small to detect. Record the plan as an amendment to the decision.
+- **Inert stack arm:** build a stack with the same listings and body sizes and no
+  usable guidance, so added context is not credited to skill content. Decide
+  whether the inert listings keep the real descriptions, since matching
+  descriptions invite activation.
+- **Activation telemetry on Codex:** the comparison needs to know, per attempt,
+  whether any skill body was read. Confirm what the client reports under natural
+  discovery; the earlier canary exercised no skill arm.
+- **Task generator:** emit the adopted runner's task format from a fix commit,
+  with fail-to-pass and pass-to-pass sets computed in the grading environment and
+  repeated to drop unstable tests. `native check` and the file-level probe
+  established the method on the host route. The field computes these per test,
+  which needs each runner's machine-readable output.
+- **Brief or test repair (maintainer decision):** when a fix's tests assert
+  choices beyond the reported symptom, the current rule adapts the tests by
+  hand. Published practice instead keeps tests fixed and adds the required
+  behaviour and interface names to the brief, then checks that a blind solver
+  can pass from the brief alone. Choose one rule before generating tasks at
+  scale.
+- **Retire replaced code:** once a runner is adopted, list what it replaces (the
+  study controller, the host solver route, prepared environments, the VM and
+  gateway stack) and remove it in a change that names the replay capability
+  lost. Until then those parts take bug fixes only.
+- **Solver subagents:** on the maintainer's main machine most Codex skill reads
+  happen inside subagents that interactive sessions start (175 of 287 subagent
+  sessions over 30 days read a skill). Decide whether solvers may start
+  subagents, since forbidding it removes the setting where the stack does most
+  of its work.
+- **Verifier user:** the verifier runs as root, so a test that expects a
+  permission error fails at base and leaves the pass-to-pass set. Run
+  verification as an unprivileged user if such tests matter.
+- **Skills hidden tests cannot judge:** image, note-taking, screenshot and
+  interface-design skills do not change bug-fix outcomes. Decide per skill
+  whether the stack comparison's cost and activation evidence is enough or a
+  different task kind is needed.
 
 ## Open
 
+- **Exec stream undercounts host commands:** on Codex 0.171 the `--json` exec
+  stream emitted 1 of 6 code-mode tool calls in the 2026-12-04 canary, while the
+  native rollout recorded all 6. Host-route reports derive `commands`,
+  `command_count` and command chronology from that stream, so they undercount.
+  Before any report uses command evidence, derive it from retained rollouts, as
+  `native canary` now does, and label the source.
 - **Judge reliability and label audit:** independently audit authored labels,
   native verdicts and disagreements. The earlier tiny-control audit was retired
   from active work on 2026-11-02 after task realignment. Its records remain
@@ -116,6 +153,15 @@ owns the design; [ROADMAP.md](ROADMAP.md#now-single-skill-v0) owns the sequence.
   or weaken descendant cleanup based on successful reruns or without a causal
   reproduction. This is separate from the Linux guest namespace teardown and
   independent-lane readiness checks.
+- **CI runs the full gate on docs-only changes:** every push runs the two `Checks`
+  jobs (deterministic gate and distribution build on both runner images) even
+  when only Markdown changed. Those checks are required by branch protection, so
+  a workflow-level `paths-ignore` would leave docs-only pull requests waiting on
+  checks that never report. Detect a docs-only change inside the job (a cheap
+  first step that exits successfully) or add an always-reporting aggregate check,
+  and keep the secret scan and workflow audit running on every change. Revisit
+  when CI time or queueing slows docs work; the maintainer asked for this on
+  2026-12-04.
 
 ## Frozen
 
@@ -152,7 +198,8 @@ only when its subsystem's revisit trigger is met.
   provider-agnostic [review policy](MEASUREMENT.md#independent-review) needs that
   route so task agents, judges and reviewers can each use either provider. Spend
   is subscription quota only, under a quota reserve
-  ([model spend](MEASUREMENT.md#model-spend)). Provider expansion follows v0.
+  ([model spend](MEASUREMENT.md#model-spend)). Provider expansion follows the
+  stack comparison.
 - **Synthesis follow-through:** the explicit native synthesis pipeline now turns
   selected handoff evidence into an attributed browser review. Extend selection
   adapters beyond specification handoffs and automate response follow-through

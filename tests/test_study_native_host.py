@@ -46,7 +46,12 @@ def host_study(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
         "launch_policy_sha256": "a" * 64,
     }
     calls: list[dict[str, Any]] = []
-    adapter = SimpleNamespace(host_identity=lambda selected: dict(identity))
+    adapter = SimpleNamespace(
+        host_identity=lambda selected, profile=None: {
+            **identity,
+            "execution_profile": profile.name if profile else identity["execution_profile"],
+        }
+    )
     monkeypatch.setitem(sys.modules, "skilleval.codex_runner", adapter)
     spec = study.StudySpec(
         study_id="host-research",
@@ -144,7 +149,7 @@ def test_host_profile_requires_unpackaged_document_output(host_study: dict[str, 
         study.StudySpec.model_validate_json(json.dumps(data))
 
 
-def _native_runner(host_study: dict[str, Any]) -> None:
+def _native_runner(host_study: dict[str, Any], profile: str = "codex-host-research-v1") -> None:
     def run(input_bundle: Path, output: Path, **kwargs: Any) -> dict[str, Any]:
         host_study["calls"].append(kwargs)
         output.mkdir()
@@ -169,9 +174,9 @@ def _native_runner(host_study: dict[str, Any]) -> None:
             "kind": "skilleval-native-run",
             "mode": "repair",
             "status": "completed",
-            "execution_profile": "codex-host-research-v1",
-            "host_identity": host_study["identity"],
-            "identity": host_study["identity"],
+            "execution_profile": profile,
+            "host_identity": kwargs["expected_identity"],
+            "identity": kwargs["expected_identity"],
             "codex_identity": host_study["identity"]["native_version"],
             "model": kwargs["model"],
             "effort": kwargs["effort"],
@@ -194,7 +199,8 @@ def _native_runner(host_study: dict[str, Any]) -> None:
         runner._publish_receipt(output, report)
         return report
 
-    host_study["adapter"].run_host_research = run
+    attribute = "run_host_solver" if profile == "codex-host-solver-v1" else "run_host_research"
+    setattr(host_study["adapter"], attribute, run)
 
 
 def test_host_pair_dispatches_exact_arms_and_replays_retained_artifacts(
@@ -305,6 +311,61 @@ def test_standalone_host_cleanup_requires_receipt_and_removed_context(tmp_path: 
     assert study._clean_native(native) is False
     record["cleanup_complete"] = True
     receipt.write_text(json.dumps(record))
+    assert study._clean_native(native) is False
+    context.rmdir()
+    assert study._clean_native(native) is True
+
+
+def _solver_spec(host_study: dict[str, Any], **changes: Any) -> study.StudySpec:
+    data = host_study["spec"].model_dump(mode="json")
+    data.update({"study_id": "host-solver", "execution_profile": "codex-host-solver-v1", **changes})
+    data.pop("web_search", None)
+    if "web_search" in changes:
+        data["web_search"] = changes["web_search"]
+    return study.StudySpec.model_validate_json(json.dumps(data))
+
+
+def test_solver_plan_freezes_its_own_route(host_study: dict[str, Any]) -> None:
+    result = study.prepare_study(_solver_spec(host_study), host_study["plan_path"])
+    plan = json.loads(host_study["plan_path"].read_text())
+    assert plan["execution_profile"] == "codex-host-solver-v1"
+    assert plan["identity"]["execution_profile"] == "codex-host-solver-v1"
+    assert plan["spec"]["web_search"] is False
+    _, loaded = study._plan(host_study["plan_path"], result["sha256"])
+    assert loaded.execution.host_isolation is not None
+
+
+def test_solver_plan_refuses_web_search(host_study: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="web search"):
+        _solver_spec(host_study, web_search=True)
+
+
+def test_solver_pair_dispatches_through_the_solver_runner(host_study: dict[str, Any]) -> None:
+    _native_runner(host_study, "codex-host-solver-v1")
+    host_study["adapter"].run_host_research = lambda *args, **kwargs: pytest.fail(
+        "solver plans must not dispatch through the research runner"
+    )
+    prepared = study.prepare_study(_solver_spec(host_study), host_study["plan_path"])
+    result = study.run_study(
+        host_study["plan_path"], prepared["sha256"], host_study["output"], development=True
+    )
+    assert result["status"] == "complete"
+    assert result["pairs"][0]["harness_comparable"] is True
+    assert {call["arm"] for call in host_study["calls"]} == {"absent", "available"}
+    assert all(call["web_search"] is False for call in host_study["calls"])
+
+
+def test_solver_cleanup_requires_removed_context(tmp_path: Path) -> None:
+    native = tmp_path / "solver"
+    native.mkdir()
+    context = tmp_path / "context"
+    context.mkdir()
+    record = {
+        "execution_profile": "codex-host-solver-v1",
+        "cleanup_complete": True,
+        "host_context_path": str(context),
+    }
+    (native / "native-run.json").write_text(json.dumps(record))
     assert study._clean_native(native) is False
     context.rmdir()
     assert study._clean_native(native) is True

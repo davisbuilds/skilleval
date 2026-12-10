@@ -1,16 +1,108 @@
 # Evaluated sources and reuse candidates
 
-Research baseline: **2026-10-27**. This records the projects and papers evaluated
-during skilleval's design investigation. It is a dated source register, not a
-claim that every upstream has been installed, run, or adopted. Recheck a pinned
-revision before depending on its behavior.
+This is a dated source register. An entry does not claim that an upstream has
+been installed, run or adopted. Recheck a pinned revision before depending on
+its behavior. Two research passes are recorded: a field survey on
+**2026-12-07**, below, and the original design investigation of **2026-10-27**
+after it. Where they disagree, the survey is newer.
 
-The OpenBench gateway is incorporated at the exact revision recorded below.
-The other concrete external contracts are the candidate smolvm CLI adapter and
-native Codex interfaces and the documented Claude Code judge interfaces. Remaining entries are design influences or reuse
-candidates. Declared Python dependencies are owned by `pyproject.toml` and `uv.lock`.
+The only incorporated external code is the OpenBench gateway, at the exact
+revision recorded below. Declared Python dependencies are owned by
+`pyproject.toml` and `uv.lock`.
 
-## Evaluation platforms, workflows, and research
+## Field survey (2026-12-07)
+
+[DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
+rests on this survey. It asked what already exists for running coding-agent
+tasks, building tasks from real commits, and measuring skill effects. The
+earlier pass treated most of these as design influences and missed several that
+existed at the time.
+
+How entries were checked: **source** means source files were read at the upstream
+head; **docs** means official documentation was read; **paper** means the paper's
+text was read through a summarizing fetch, so figures were extracted, not copied
+by hand; **abstract** means only the abstract. Repository existence, license and
+last push were confirmed through the GitHub API on 2026-12-07, and the listed
+arXiv identifiers and titles through the arXiv API on 2026-12-08. No candidate
+was run end to end. Treat every figure as reported by its authors.
+
+### Runners and isolation
+
+| Source | What it provides | Limits found | Checked |
+| --- | --- | --- | --- |
+| [Harbor](https://github.com/harbor-framework/harbor) v0.28.0, Apache-2.0 | Task directories with an environment, instruction, reference solution and tests; a container per trial; a separate verifier that receives tests after the agent finishes; per-phase network modes; a per-job skill option with a recorded digest; Codex and Claude Code adapters. The Codex adapter can upload a subscription login file | The subscription route is in source and absent from the agent docs. Codex runs without its own sandbox inside the container. Network enforcement on Docker changed across recent releases and has open issues. Telemetry is on by default | source, docs |
+| [BenchFlow](https://github.com/benchflow-ai/benchflow) v0.10.5, Apache-2.0 | Skill arms, a recorded skill mode and results paired by task; network policies on Docker; runs SkillsBench | Drives Codex through an adapter pinned to an older client. A subscription login bypasses its model proxy, so budgets are refused and usage is agent-reported. Small user base | source, docs |
+| [Inspect AI](https://inspect.aisi.org.uk/) with [inspect_swe](https://github.com/meridianlabs-ai/inspect_swe), MIT | Sandboxed tasks with no network by default; inference leaves through a host bridge | Its Codex agent requires API-key authentication. No subscription-login route was found | source, docs |
+| [SWE-bench harness](https://github.com/SWE-bench/SWE-bench), MIT | Image builds, grading and log parsers | A grader, not an agent runner. ARM64 support is described as experimental | source |
+| [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) | A micro-VM per sandbox with outbound traffic denied by default; a login token kept on the host | Proprietary CLI. Headless Codex runs and per-run policy were not confirmed | docs |
+| [Apple container](https://github.com/apple/container), Apache-2.0 | One lightweight VM per container | Bring your own runner. Not tested | docs |
+| METR Vivaria and Task Standard | Archived; the README points to Inspect | Not a candidate | source |
+
+Harbor is the candidate for the
+[runner check](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure).
+The check passed on 2026-12-09 with Harbor 0.27.0 (0.28.0 was inside the
+seven-day release cooldown) on a local container VM: allowlist enforcement held
+during the agent phase, the subscription login worked, and `--skill` reached
+Codex's natural discovery. Harbor's adapter copies the login into the container
+and never writes it back. Its installed-version check reads merged stdout and
+stderr, so a warning from a pre-installed Codex reads as the version; task images
+must leave no Codex state behind. Adoption as a dependency awaits a maintainer
+decision.
+
+### Building and validating tasks from commits
+
+| Source | Method worth using | Checked |
+| --- | --- | --- |
+| [SWE-bench](https://arxiv.org/abs/2310.06770) and its harness | Fail-to-pass tests fail before the fix and pass after; pass-to-pass tests pass in both. A task needs at least one fail-to-pass test, and "resolved" means every test in both sets passes. Sets are computed per test from real runs, so a suite need not be green | paper, source |
+| [SWE-Bench Pro V2](https://arxiv.org/abs/2610.24206) | Keep tests fixed and repair the brief: add required behaviour and the interface names the tests call, then confirm that a blind solver passes from the brief alone. Restore every path the test patch touches before grading | paper |
+| [Why we no longer evaluate SWE-bench Verified](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/) | Audits found many tasks whose tests were narrower or wider than the brief, and verbatim recall of reference patches | docs |
+| [METR, 2026-03-10](https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/) | Maintainer merge decisions ran about 24 points below test-pass rates. Passing tests is not the same as acceptable work | docs |
+| [RepoLaunch](https://arxiv.org/abs/2603.05026), MIT | An agent builds a repository at a commit into an image with test commands and a log parser | paper; private or local repositories undocumented |
+
+Mining pipelines built for public GitHub at scale solve a volume problem this
+project does not have. Several small tools derive tasks from local commits; all
+are recent and single-author, and none was inspected beyond its README.
+
+### Measured skill and context-file effects
+
+| Source | Design | Reported result | Checked |
+| --- | --- | --- | --- |
+| [SWE-Skills-Bench](https://arxiv.org/abs/2603.15401) v2 | 98 skills, explicit invocation, two coding agents | Mean pass-rate change +0.34 points; 92 of 98 with no significant effect, 4 help, 2 harm | paper |
+| [SkillsBench](https://arxiv.org/abs/2602.12670) v4 | Curated task-specific skills, discovered and not named, 87 tasks | About +16.6 points overall, smaller for software engineering; some tasks negative | paper |
+| [Signal or Noise?](https://arxiv.org/abs/2608.23067) | Injected skills against a length-matched irrelevant control, web development | Slightly negative pass-rate effects; large token increases; part of the loss attributable to length alone | paper |
+| [Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988) | Context files on repository tasks, four agents | No significant success change; cost up about 20% | paper |
+| [skill-placebo](https://github.com/simonether/skill-placebo), MIT | Popular skill collections against a same-length placebo, pre-registered | Pass-rate differences of −3 to +7 points with intervals near ±10, and one collection 20 points lower; the placebo alone raised cost | README |
+| [Vercel, 2026-01-27](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) | Framework tasks, skill versus a context-file index | The skill went uninvoked in 56% of cases | docs |
+| [Tessl, proposed framework](https://tessl.io/blog/a-proposed-framework-for-evaluating-skills-research-eng-blog) and [paper](https://arxiv.org/abs/2606.17819) | Generated tasks graded by a rubric judge | Unforced activation 41% against 98% forced; about 30% of generated tasks leaked grading criteria; gains are rubric points, not test results | docs, paper |
+| [How Well Do Agentic Skills Work in the Wild](https://arxiv.org/abs/2604.04323) | Forced versus retrieved skills | Skills loaded in 62% of trajectories; most of the forced gain disappears under retrieval | paper |
+
+No published result grades a debugging-discipline skill on bug-fix tasks with
+executable tests.
+
+### Skill-comparison tools
+
+| Source | What it does | Limits found | Checked |
+| --- | --- | --- | --- |
+| [placebo](https://github.com/liebesleid1905/placebo), Apache-2.0 | Static scan of listing cost, overlaps and broken references; trigger tests; a three-arm trial on tasks mined from a repository's history with paired bootstrap intervals and an equivalence test | Very small project. The commit's new tests sit in the workspace, the commit message is the prompt, and runs use git worktrees with the user's own setup, not isolation | README |
+| [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator), Apache-2.0 | Static validation and harness-compatibility checks without a model; a live tier measuring paired skill lift on Harbor | Described upstream as experimental. The live tier generates its own cases unless given a dataset | README |
+| [agent-skill-eval](https://github.com/tardigrde/agent-skill-eval), MIT | With and without comparison, repeated runs, trigger rate, a Harbor container per trial | Very small project | README |
+| [Anthropic skill-creator](https://github.com/anthropics/skills) | With-skill against baseline per authored prompt; trigger tests; flags assertions that do not discriminate | Tasks and grader come from the skill's own author | docs |
+| [Tessl](https://docs.tessl.io/improving-your-skills/evaluate-skill-quality-using-scenarios) | Hosted scenarios generated from commits, graded by a rubric judge | Hosted and rubric-only; does not run a repository's tests | docs |
+
+### Statistics
+
+| Source | Use | Checked |
+| --- | --- | --- |
+| [Adding Error Bars to Evals](https://arxiv.org/abs/2411.00640) | Paired differences, clustered uncertainty, and choosing repetitions against between-task variance | paper |
+| [Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints](https://arxiv.org/abs/2503.01747) | Exact or Bayesian intervals and hierarchical models for small samples | paper |
+| [On Randomness in Agentic Evals](https://arxiv.org/abs/2602.07150) | Run-to-run variance of coding agents on repeated attempts | paper |
+
+## Design investigation (2026-10-27)
+
+The sections from here down record the original investigation and the material
+incorporated from it. They are kept for provenance.
+
+### Evaluation platforms, workflows, and research
 
 | Source | What we evaluated / may adopt | Boundary for skilleval |
 | --- | --- | --- |
@@ -23,9 +115,8 @@ candidates. Declared Python dependencies are owned by `pyproject.toml` and `uv.l
 | [WebDev-Skills-Bench paper](https://arxiv.org/html/2608.23067v1), [released analysis artifacts](https://anonymous.4open.science/r/webdev-skills-bench-1C32/) | No-skill, target-skill, length-matched irrelevant-context controls, component ablations, and repeats | Experimental-design reference. Prompt injection is a different treatment from natural discovery. The inspected release did not establish complete trajectory/harness reproduction. |
 
 The [original SkillsBench paper](https://arxiv.org/html/2602.12670v1) used Harbor;
-later evaluated material uses BenchFlow. This is historical context, not a
-separate selection of Harbor as skilleval's runtime. Keep paper versions, current
-task repositories, and leaderboard snapshots distinct.
+later evaluated material uses BenchFlow. Keep paper versions, current task
+repositories, and leaderboard snapshots distinct.
 
 The shared [task-package workflow](../system/TASKS.md) now implements selected
 ideas independently: explicit environments and baseline/reference controls

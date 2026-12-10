@@ -1,91 +1,75 @@
 ---
 status: in-progress
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Roadmap
 
-Build a useful evaluator for independently supplied skills. The first comparison
-is explicit skill ON/OFF on relevant tasks, measuring task quality and outcomes
-alongside actual consumption. The [vision](VISION.md) owns the principles;
-[backlog](BACKLOG.md) owns concrete unresolved work.
+Show whether an installed skill stack earns the context it consumes and changes
+outcomes on the maintainer's own work, then do the same for public skill
+collections. The [vision](VISION.md) owns the principles,
+[decisions](DECISIONS.md) own the current design, and [backlog](BACKLOG.md) owns
+concrete unresolved work.
 
-## Current foundation
+## Now: three checks before building
 
-The CLI supports immutable captures, task/environment packages, native Codex
+[DR-2026-12-08](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
+replaced the single-skill study before it was dispatched and set a staged design
+on borrowed infrastructure. Nothing new is built until three checks report:
+
+1. **Inventory of the installed stack.** Reported 2026-12-09; see the
+   observations below.
+2. **Runner check.** Passed 2026-12-09 on Harbor; see the observations below.
+   Adopting Harbor as a dependency is a maintainer decision.
+3. **Task-supply check.** Validate a sample of mined fix commits automatically,
+   with no hand reading, and report the yield and rejection reasons.
+
+## Next: stack comparison
+
+After the checks, write the plan and record it as an amendment to the decision:
+tasks, arms (no skills, installed stack, inert stack of the same size), outcomes
+and the verdict rule, all fixed before any arm runs. Then:
+
+1. **Task generator.** Turn a maintainer's fix commits into the adopted runner's
+   task format, with fail-to-pass and pass-to-pass sets computed in the grading
+   environment. The 13 validated tasks seed the pool.
+2. **Run** under the quota reserve, with activation recorded per attempt.
+3. **Report** verdicts per the decision record, with cost, intervals, failures
+   and what the study could not detect.
+4. **Retire** the code an adopted runner replaces, in a separate change that
+   names the replay capability lost.
+
+## Then
+
+- Public skill collections as alternative stacks on the same tasks.
+- Single-skill comparisons with explicit invocation, for skills that activate
+  and plausibly affect code.
+- Task kinds beyond bug fixes, for skills whose effect hidden tests cannot show.
+
+## What exists
+
+The CLI supports immutable captures, task and environment packages, native Codex
 execution, review/repair/document artifacts, independent offline checks, and
-static or investigative semantic judgments. Judges and synthesis can select
-[Claude Code subscription / Opus](../system/CLAUDE-JUDGES.md); task agents retain
-the Codex route. Development studies freeze paired
-inputs and budgets, preserve every attempt, and produce readable artifact and
-usage comparisons. [Task packages](../system/TASKS.md) and
-[study orchestration](../system/STUDIES.md) own those contracts.
-Operator acceptance maps now bind declared requirements to exact probe fields,
-semantic questions, controls and coverage gaps. Mapped plans freeze their identities
-without exposing them to solvers. [Measurement design](MEASUREMENT.md) owns source
-work selection and validation; structural map checks do not establish validity.
+static or investigative semantic judgments. Development studies freeze paired
+inputs and budgets and preserve every attempt. [Task packages](../system/TASKS.md),
+[study orchestration](../system/STUDIES.md) and
+[measurement design](MEASUREMENT.md) own those contracts.
 
-Runtime controls cover bounded filesystem/network behavior, task fidelity,
-termination, recovery, and cleanup on the tested smolvm route. Admission is tied
-to exact execution identities. Native context controls now exercise production
-OFF/ON/fresh OFF, declared defaults, contamination detection and preflight refusal;
-their [scope](../system/NATIVE.md#operator-state-and-effective-context) remains
-separate from scored admission. Judge controls cover authored labels and selected
-repeat/order/perturbation cases. The [solver boundary](../system/TASK-PRESENTATION.md)
-now separates filesystem/process authority and denies guest management transport,
-with working native task controls. App-server now declares external enforcement
-and produces restricted-network wording in captured requests. Generic filesystem
-wording remains an upstream limitation. Representative task/image coverage,
-independent semantic audit and scored-study admission
-remain pending. Development workflows can progress while those gates
-are open; they cannot become scored trials by relabeling their results.
+`codex-host-solver-v1` runs solvers on the host in a read-restricted native
+sandbox with prepared task environments, and `native check` runs a hidden test on
+a candidate in that sandbox. This route passed its live canary on 2026-12-04. It
+takes bug fixes only until the maintainer decides on adopting Harbor, and remains
+the fallback.
 
-Run data now has a [durable storage layout](../system/STORAGE.md) outside
-implementation checkouts. Native runs retain guest-local session rollouts with
-explicit reasoning-summary coverage; guarded staging cleanup preserves replay
-evidence. Each experiment is classed as a `study` or `scratch`; `storage status`
-shows entries, consumers and outside locators, and `storage retire` deletes an
-unreferenced entry with a receipt. Legacy locators stay in place until supported
-relocation exists. Stores are per host and not backed up.
+The VM route, Claude judges, linked-stage handoffs, the research route, the
+results view, authored calibration controls and retention tooling are frozen
+under [DR-2026-12-04](DECISIONS.md#frozen-subsystems-and-revisit-triggers).
+Run data lives in a [durable store](../system/STORAGE.md) outside checkouts. The
+[source register](SOURCES.md) records surveyed projects and adopted material.
 
-The [source register](SOURCES.md) records adopted ideas and implementation:
-SkillsBench/Harbor packaging, Tessl fixtures and explicit variants,
-Anthropic/Engram assessment patterns, gstack's separation of validity and benefit,
-and the adapted OpenBench gateway. External skills remain experimental inputs.
+## Requirements for every comparison
 
-## Now: single-skill v0
-
-[DR-2026-12-04](DECISIONS.md#dr-2026-12-04-single-skill-v0-before-platform-breadth)
-narrows the project to one credible ON/OFF result for one skill before any
-further breadth. The decision record owns the v0 design, the frozen subsystems
-and their revisit triggers. Work in this order:
-
-1. **Host-native repair route and canary.** Run Codex solvers on the host with a
-   disposable HOME/CODEX_HOME and a fresh workspace, reusing the existing
-   native-context controls. Plant markers in operator configuration, a sibling
-   checkout and the data store, plus a known-positive marker in the workspace's
-   instructions. If the canary fails, keep the VM route and shrink v0.
-2. **Task screen.** Choose about 15 real bug fixes with fail-to-pass tests under a
-   written selection rule: 3 for development and about 12 frozen for evaluation.
-   Keep rejected candidates and reasons. Select on task properties, never on arm
-   outcomes, and prefer work published after the model's training cutoff.
-3. **One run command.** Run a frozen plan unattended under a provider quota
-   reserve, a start-time cutoff and per-attempt timeouts. Retain every attempt.
-4. **Development pilot.** Run the 3 development tasks to find infeasible briefs,
-   ceiling effects and check defects. Revisions after this pilot apply only to
-   the evaluation set, before it is frozen.
-5. **Evaluation run and report.** Run 3 repetitions per arm under the
-   diagnosing-bugs skill with one Codex model and effort. Use executable checks
-   as the primary outcome, one blind non-gating judge, and a fresh-session audit
-   of discordant pairs plus a sample. Report paired outcome and cost differences
-   with uncertainty.
-
-The research pilot, linked-stage handoffs, the VM route and the results view are
-frozen. Earlier development evidence keeps its stated limits.
-
-## Next: repeated, interpretable comparisons
-
-These requirements apply to v0 and to every later study.
+These apply to the stack comparison and to every later study.
 
 Freeze task selection, exposure history, complete skill bytes, model/harness,
 environment, budgets, primary outcomes, retry policy, and assessment selection
@@ -105,23 +89,20 @@ Scored dispatch requires both applicable full-workload environment evidence and
 independently supported grader reliability. A bounded runtime seal, parseable
 judgment, model agreement, or successful skill read cannot satisfy those gates.
 
-After v0, extend to more skills or a second population only when the v0 report
-shows the instrument works. The results view, synthesis pipeline and VM readiness
-reuse stay frozen until their [revisit triggers](DECISIONS.md#frozen-subsystems-and-revisit-triggers)
-are met.
+Extend to a second population only when the stack comparison's report shows the
+instrument works. Frozen subsystems stay frozen until their
+[revisit triggers](DECISIONS.md#frozen-subsystems-and-revisit-triggers) are met.
 
 ## Later
 
-Claude solvers, cross-provider judges and other harnesses follow a completed v0
-report. Expand to multi-skill/workflow treatments, natural discovery and the pi harness.
-Protected holdouts, additional task families, and automation follow the same
-evidence and accounting contracts.
-A universal leaderboard and automatic skill optimization are outside the initial
-scope.
+Claude solvers, cross-provider judges and other harnesses follow a completed
+stack comparison. Protected holdouts, additional task families and automation
+follow the same evidence and accounting contracts. A universal leaderboard and
+automatic skill optimization are outside the initial scope.
 
 ## Development observations informing this sequence
 
-These are maintainer-observed development results through 2026-12-01. Raw runs
+These are maintainer-observed development results through 2026-12-09. Raw runs
 remain outside the public source tree; this summary is not a reproducible public
 benchmark release or an effectiveness claim.
 
@@ -143,5 +124,33 @@ benchmark release or an effectiveness claim.
   controls or an interrupt before any task attempts finished. They produced no
   completed research pair.
 
-These observations support better fixtures, representative task selection, and
-independent audit as the next work. Detailed implementation history remains in Git.
+- The single-skill study's preparation (2026-12-04 to 2026-12-07) validated 13
+  bug-fix tasks from the maintainer's repositories through `native check`. A
+  one-attempt screen with the lowest-cost model, no skill, solved 6 of the 12
+  tasks that gave a clean reading. One task was excluded because its tests need
+  a local listener, which the sandbox denies.
+- A per-file probe of one task's suite in the sandbox passed 121 of 146 test
+  files at the base, identically on a repeat and with the reference fix. Of the
+  25 failures, 22 open a local listener. Adding synthetic Git history recovered
+  one file. The 121 files run as one command in 5 seconds.
+- A simulation of the planned design (10 tasks, 3 repetitions per arm) detects
+  an 18-point pass-rate gain about one time in six.
+
+- The inventory (2026-12-09, 30 days, two machines) found the 25 installed
+  skills add about 1,900 listing tokens per Codex request and about 1,500 per
+  Claude Code request; bodies are 750 to 2,600 tokens. Descriptions barely
+  overlap. Codex reads skills unprompted: test-strategy,
+  verify-before-complete, local-review and diagnose dominate, mostly inside
+  subagents on one machine and in automated runs on the other. Three skills
+  were never read. Claude Code is counted only through explicit Skill-tool
+  calls, so its activation is a lower bound.
+- The runner check (2026-12-09) ran the listener-dependent task on Harbor in a
+  local Linux ARM64 VM. 23 of the 25 files that fail in the host sandbox pass;
+  the three remaining base failures fail with the reference fix too and leave
+  the pass-to-pass set (142 files). The base scored 0 and the reference fix 1.
+  With the subscription login, the agent phase reached only the two login and
+  model hosts, and the mid-tier model solved the task in 3 minutes 22 seconds
+  after reading the skill added for the run, unprompted.
+
+These observations led to the staged design and the decision to borrow execution.
+Detailed implementation history remains in Git.
