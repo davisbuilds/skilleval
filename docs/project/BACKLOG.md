@@ -25,14 +25,17 @@ the sequence.
 - **Task-supply check:** 617 mined candidates were reduced to 13 tasks by hand
   reading. Validate a sample automatically, with three states per candidate
   (base, base plus the fix's tests, base plus tests plus fix), and report the
-  yield and rejection reasons. The runner check did this for one task with
-  Harbor's no-op agent for the base state and its oracle agent for the fix.
-- **Login refresh guard:** Harbor copies the subscription login into each
-  container and never writes it back. A run made near the client's refresh
-  point (about eight days after the last refresh) could refresh inside the
-  container and leave the host copy stale. Add a preflight that records the
-  refresh state and refuses, or refreshes the host login first, near that
-  point. The runner check did not exercise a refresh.
+  candidate denominator, yield and rejection reasons. In the December 2026
+  screen, 49 candidates were read by hand. The 2026-12-09 Harbor check covered
+  one listener-dependent task. See the
+  [decision](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
+  and [runner observations](ROADMAP.md#development-observations-informing-this-sequence).
+- **Login refresh guard** — The 2026-12-09 Harbor 0.27.0 check copied the working
+  subscription login into the container and did not exercise refresh. Verify
+  the selected client's refresh boundary, record refresh state before and after
+  each run, and refuse dispatch or refresh the host login first near that
+  boundary. The threshold and behavior near it remain unverified. See the
+  [credentials amendment](DECISIONS.md#amendments-to-this-decision).
 
 ## Next: stack comparison
 
@@ -50,19 +53,22 @@ Start these after the checks report. Each depends on their results.
   whether any skill body was read. Confirm what the client reports under natural
   discovery; the earlier canary exercised no skill arm.
 - **Task generator:** emit the adopted runner's task format from a fix commit,
-  with fail-to-pass and pass-to-pass sets computed in the grading environment and
-  repeated to drop unstable tests. `native check` and the file-level probe
-  established the method on the host route. The field computes these per test,
-  which needs each runner's machine-readable output.
-- **Brief or test repair (maintainer decision):** when a fix's tests assert
-  choices beyond the reported symptom, the current rule adapts the tests by
-  hand. Published practice instead keeps tests fixed and adds the required
-  behaviour and interface names to the brief, then checks that a blind solver
-  can pass from the brief alone. Choose one rule before generating tasks at
-  scale.
-- **Retire replaced code:** once a runner is adopted, list what it replaces (the
-  study controller, the host solver route, prepared environments, the VM and
-  gateway stack) and remove it in a change that names the replay capability
+  with fail-to-pass and pass-to-pass sets derived from repeated,
+  machine-readable per-test results in the verifier environment. The
+  [December 2026 host probe](ROADMAP.md#development-observations-informing-this-sequence)
+  checked stability at file granularity. Per-test extraction for generated
+  runner tasks remains open.
+- **Brief or test repair (maintainer decision)** — Decide how to handle tests
+  that assert choices beyond the reported symptom before generating tasks at
+  scale. Earlier work adapted tests by hand. The
+  [2026-12-07 survey](SOURCES.md#building-and-validating-tasks-from-commits)
+  describes retaining test bytes, specifying required behavior and interface
+  names in the brief, and checking whether a blind solver can pass.
+- **Retire replaced code** — After the stack comparison reports, identify the
+  study controller, host solver, prepared environment, VM and gateway paths the
+  adopted workflow can replace. Follow the
+  [retirement sequence](ROADMAP.md#next-stack-comparison) in a separate change
+  that names the replay and isolation capability
   lost. Until then those parts take bug fixes only.
 - **Solver subagents:** on the maintainer's main machine most Codex skill reads
   happen inside subagents that interactive sessions start (175 of 287 subagent
@@ -70,21 +76,32 @@ Start these after the checks report. Each depends on their results.
   subagents, since forbidding it removes the setting where the stack does most
   of its work.
 - **Verifier user:** the verifier runs as root, so a test that expects a
-  permission error fails at base and leaves the pass-to-pass set. Run
-  verification as an unprivileged user if such tests matter.
-- **Skills hidden tests cannot judge:** image, note-taking, screenshot and
-  interface-design skills do not change bug-fix outcomes. Decide per skill
-  whether the stack comparison's cost and activation evidence is enough or a
-  different task kind is needed.
+  permission error can fail at base and leave the pass-to-pass set. This was
+  the verifier user in the 2026-12-09 Harbor 0.27.0 check. Record the effective
+  user and qualify an unprivileged verifier if selected tasks need it. See the
+  [runner pin and adapter notes](https://github.com/davisbuilds/skilleval/pull/56).
+- **Verify the Codex version in runner jobs** — The 2026-12-09 Harbor 0.27.0
+  adapter notes report that a startup warning can make its version check reject
+  the image's preinstalled Codex and attempt a download. Before the stack
+  comparison, verify which binary a trial actually launched and retain that
+  identity with the attempt. Detect and classify failed or fallback installs
+  so every eligible arm uses the pinned client. See the
+  [runner pin and adapter notes](https://github.com/davisbuilds/skilleval/pull/56).
+- **Skill value outside bug fixes** — Hidden bug-fix tests supply no direct
+  assessment of image, note-taking, screenshot or interface-design work. Use the
+  stack comparison's activation and consumption observations to decide which
+  skills warrant a different task kind. See the [roadmap](ROADMAP.md#then).
 
 ## Open
 
-- **Exec stream undercounts host commands:** on Codex 0.171 the `--json` exec
-  stream emitted 1 of 6 code-mode tool calls in the 2026-12-04 canary, while the
-  native rollout recorded all 6. Host-route reports derive `commands`,
-  `command_count` and command chronology from that stream, so they undercount.
-  Before any report uses command evidence, derive it from retained rollouts, as
-  `native canary` now does, and label the source.
+- **Exec stream undercounts host commands** — In the 2026-12-04 Codex 0.171
+  canary, `exec --json` emitted one of six code-mode calls and the native rollout
+  recorded all six. The host runner still builds `commands` and `command_count`
+  from exec events. It also uses those events for skill consultation, whose
+  coverage under code mode remains unverified. Before using either in a report,
+  reconcile the event stream with retained rollouts and name the observed source.
+  See the [canary](../../src/skilleval/host_canary.py) and
+  [host runner](../../src/skilleval/codex_runner.py).
 - **Judge reliability and label audit:** independently audit authored labels,
   native verdicts and disagreements. The earlier tiny-control audit was retired
   from active work on 2026-11-02 after task realignment. Its records remain
@@ -136,9 +153,11 @@ Start these after the checks report. Each depends on their results.
   public/private packaging boundaries for the selected task population. Extend
   repair filename support beyond its initial portable ASCII subset when selected
   repositories require it, preserving path/alias and exact-byte patch guarantees.
-- **Assessment selection:** choose one declared assessment policy per analysis;
-  explicitly handle branching revisions and disagreement. Storage preserves all
-  records and does not select a winner.
+- **Assessment selection** — [Study reporting](../system/STUDIES.md#reporting-and-assessment-policy)
+  already attaches explicitly selected outcomes to recorded attempts and uses
+  first attempts for the primary comparison. Decide how each analysis handles
+  branching revisions and divergent valid judgments. Preserve the other records
+  alongside the selection.
 - **macOS process-group cleanup:** investigate intermittent `PermissionError`
   from `os.killpg` in native timeout cleanup during parallel deterministic tests.
   A development gate on 2026-11-11 hit `EPERM` in the timeout test's second
@@ -153,15 +172,14 @@ Start these after the checks report. Each depends on their results.
   or weaken descendant cleanup based on successful reruns or without a causal
   reproduction. This is separate from the Linux guest namespace teardown and
   independent-lane readiness checks.
-- **CI runs the full gate on docs-only changes:** every push runs the two `Checks`
-  jobs (deterministic gate and distribution build on both runner images) even
-  when only Markdown changed. Those checks are required by branch protection, so
-  a workflow-level `paths-ignore` would leave docs-only pull requests waiting on
-  checks that never report. Detect a docs-only change inside the job (a cheap
-  first step that exits successfully) or add an always-reporting aggregate check,
-  and keep the secret scan and workflow audit running on every change. Revisit
-  when CI time or queueing slows docs work; the maintainer asked for this on
-  2026-12-04.
+- **CI runs the full gate on docs-only changes** — On 2026-12-09 the
+  [CI workflow](../../.github/workflows/ci.yml) runs the deterministic gate and
+  distribution build on Linux and macOS for every pull request and `main` push.
+  Live `main` protection requires both `Checks` contexts, so a workflow-level
+  path filter would strand docs-only pull requests. Revisit when CI time or
+  queueing slows docs work. Keep a required check result for every pull request
+  and run secret scanning and workflow auditing for every change. See the
+  [repository policy](GIT_HISTORY_POLICY.md).
 
 ## Frozen
 
@@ -169,15 +187,15 @@ These entries belong to subsystems frozen by
 [DR-2026-12-04](DECISIONS.md#frozen-subsystems-and-revisit-triggers). Pick one up
 only when its subsystem's revisit trigger is met.
 
-- **Research pilot and judgments:** run the selected reusable-agent-learning
-  inquiry through fresh host-native `deep-research` ON/OFF plans. Freeze ordinary
-  context and provisional task-specific criteria before looking at outcomes.
-  Existing research judges retain their separate VM/Claude routes. Broader
-  research populations follow this exploratory pilot.
-  Native web actions and model-authored source notes do not provide exact hosted
-  page captures or independent semantic reliability. Retain access failures,
-  source dates and disagreements. Research-architect commissioning/synthesis and
-  interactive inquiry formation are separate later comparisons.
+- **Research pilot and judgments** — [Host-native research](../system/RESEARCH.md#host-native-research)
+  can execute frozen ON/OFF plans. The last [reported pilot generations](ROADMAP.md#development-observations-informing-this-sequence)
+  on 2026-12-01 produced no completed pair. When the research revisit trigger is
+  met, freeze ordinary context and provisional criteria for the selected
+  reusable-agent-learning inquiry and complete an exploratory pair. Keep
+  source dates, access failures and disagreements. Existing VM/Claude judges
+  use retained evidence with the documented [retrieval limits](../system/RESEARCH.md#evidence-and-accounting-limits).
+  Broader research, commissioning and interactive inquiry formation follow the
+  pilot.
 - **Native-host research judge:** when pilot reports need live source
   verification, add an explicit Codex judge route using native authentication,
   web search and transport with fresh context. Reuse prepared assessment packets,
@@ -200,10 +218,10 @@ only when its subsystem's revisit trigger is met.
   is subscription quota only, under a quota reserve
   ([model spend](MEASUREMENT.md#model-spend)). Provider expansion follows the
   stack comparison.
-- **Synthesis follow-through:** the explicit native synthesis pipeline now turns
-  selected handoff evidence into an attributed browser review. Extend selection
-  adapters beyond specification handoffs and automate response follow-through
-  only when repeated use shows the need. Preserve original judgments and
+- **Synthesis follow-through** — Extend [selection](../system/SYNTHESIS.md#select-evidence)
+  beyond specification handoffs when a second consumer needs it. Reuse pinned
+  prior responses as inputs where sufficient. Automate response follow-through
+  only if repeated use exposes a bottleneck. Preserve original judgments and
   distinguish unresolved evidence from human questions. Cross-packet triage,
   optional artifact comparison and calibration sampling remain deferred.
 - **Remaining readiness precision:** whole-module execution fingerprints still
@@ -212,13 +230,12 @@ only when its subsystem's revisit trigger is met.
   and repeat-validation causes show material cost. Preserve fresh isolation,
   launched-byte verification, cleanup and original receipts when narrowing the
   remaining footprint.
-- **Portable native edge controls:** add opt-in qualification for solver timeout
-  with child-heartbeat silence before VM teardown, an inline image reaching the
-  next native request, and large skill-resource inventories. Current public
-  controls cover normal-completion child reaping and whole-VM recovery; those
-  do not establish the timeout boundary. Parser regressions also do not replace
-  native-route observations. Revisit when renewing the affected harness or
-  collection path; require explicit pinned inputs, fresh output and cleanup.
+- **Portable native edge controls** — Revisit when renewing the affected harness
+  or collection path. Add opt-in controls for an inline image reaching the next
+  native request and for a large skill-resource inventory. Current checks cover
+  synthetic gateway image parsing and one selected skill resource. Reuse or rerun
+  the [2026-10-30 detached-heartbeat deadline control](../system/TASK-PRESENTATION.md#solver-boundary)
+  when the solver boundary changes.
 - **Interactive clarification:** the first specification pilot delegates bounded
   product choices and runs each stage without live Q&A. Add a bounded conversation
   loop when selected tasks need requirements elicitation: explicit needs-input vs
@@ -241,17 +258,15 @@ only when its subsystem's revisit trigger is met.
   establish independent reliability or complete feature coverage. Keep failed
   attempts and stage costs visible, and retain
   experiment evidence separately from any later real contribution.
-- **Native capability description and task presentation:** the app-server adapter
-  declares restricted networking with external enforcement. Codex 0.164.0 still
-  renders generic full-filesystem-access prose for that policy; track upstream
-  support for describing external boundaries without overriding native prompts.
-  Qualify each changed harness identity. The [solver boundary](../system/TASK-PRESENTATION.md)
-  now separates controller files/processes and denies management transport;
-  this does not sanitize task, skill or Git-history content. Review changed inputs
-  and reuse applicable context controls. The historical review exporter needs a
-  neutral presentation path without rewriting pinned captures. New images need runtime
-  tree checks and required-tool controls; io_uring-only tasks are outside the
-  current profile.
+- **Native capability description and task presentation** — In the 2026-10-30
+  audit, Codex 0.164.0 rendered full-filesystem-access prose for the externally
+  enforced profile. Recheck the actual permission text and controls on the next
+  harness identity, and use upstream support for describing the boundary if
+  available. Review task, skill and Git-history inputs for disclosures. If the
+  historical review exporter is reused, add a neutral presentation path that
+  preserves pinned captures. Qualify runtime trees and required tools for new
+  images. See the [presentation audit](../system/TASK-PRESENTATION.md#earlier-audit)
+  and [effective solver boundary](../system/TASK-PRESENTATION.md#solver-boundary).
 - **Task environment profile and coverage:** the selected completed-session task
   now has [Node environment and outcome controls](../../examples/repair/completed-sessions/environment.md).
   Preserve its shared quota/shutdown failure, platform skips and unsupported lanes.
@@ -266,11 +281,11 @@ only when its subsystem's revisit trigger is met.
   rebuild its capture and qualify required lanes under the current solver profile.
   Old diagnostics do not qualify a fresh capture. Imported validation and upstream
   CI platform/version parity remain outside the current scope.
-- **Larger judge artifact budgets:** the historical receipt capture had over 5,300
-  files in a before/after source packet. Copying both complete trees for investigation can
-  exceed the native 10,000-file ceiling. Qualify selective investigation/export
-  behavior on the actual workload before another judge run; retain canonical input
-  identity and original citations rather than silently dropping evidence.
+- **Larger judge artifact budgets** — A repair judge can exceed the
+  [native file and byte ceilings](../system/REPAIRS.md#assess-the-repair-independently)
+  with before/after trees plus investigation copies. Before another judgment
+  on the large receipt-admission capture, qualify selective export on the actual
+  workload while preserving canonical input identity and citations.
 - **Representative repair grader validation:** semantic packets, native recording
   and explicit outcome linking are implemented. Audit representative verdicts,
   fixture suitability and alternative solutions. Use the separate
@@ -322,19 +337,15 @@ only when its subsystem's revisit trigger is met.
   cover the tested Codex route; recheck new harness discovery/configuration paths
   and required task capabilities when their identities change. The existing
   bounded seal cannot grant scored admission.
-- **Catalog exposure telemetry:** fresh development evidence observed the complete
-  pinned skill body in 14 of 15 broker requests and a successful native read.
-  Catalog matching remains unmeasured: the detector requires the exact name,
-  description and full installed path in one decoded string. Component counts
-  cannot establish that presentation. Capture value-free locator diagnostics with
-  a public skill before supporting aliases or broadening the detector, as a
-  subscription run under a declared per-run cap ([model spend](MEASUREMENT.md#model-spend)).
-  Preserve
-  the earlier all-unmatched run as unresolved historical evidence; the new positive
-  body control does not explain or repair it. Failed matches do not prove absence.
-  An explicit-use pair on 2026-10-28 matched body and metadata in every ON request,
-  including the first. That native injection path does not resolve the earlier
-  natural-availability catalog mismatch or establish semantic application.
+- **Catalog exposure telemetry** — The frozen VM route's detector already
+  reports value-free component counts while requiring the name, description and
+  full installed path together for a catalog match. The 2026-10-28 explicit-use
+  pair matched both catalog and body. The earlier natural-availability mismatch
+  remains unresolved. If this route is reused, retain the diagnostics for a
+  public skill in a bounded natural-discovery run before supporting aliases or
+  changing the detector. See the [detector tests](../../tests/test_exposure.py),
+  [observation contract](../system/NATIVE.md#skill-availability-and-consultation)
+  and [spend policy](MEASUREMENT.md#model-spend).
 - **Recovery supervision:** the controller-interruption controls establish
   explicit same-state recovery, not automatic recovery after host loss. Study
   outputs now have a local controller lock, durable attempt publication and
@@ -350,13 +361,14 @@ only when its subsystem's revisit trigger is met.
   captures. Extend supported validation formats and environment profiles only
   when selected task families require them; preserve current source/history and
   expected-exception evidence when doing so.
-- **Evidence archival and legacy relocation:** `storage status`/`retire` cover
-  whole-entry retirement; archiving a study's readable records is still a manual
-  step, and the reference check cannot see paths inside binary or compressed
-  files. Older records embed absolute paths and no-follow readers reject symlink
-  aliases, so relocating a legacy directory needs a versioned locator scheme that
-  resolves old paths without rewriting frozen records. Keep opaque reasoning
-  separate from readable summaries in any trajectory audit.
+- **Evidence archival and legacy relocation** — Automate readable-record
+  archives if manual closeout costs warrant it. `storage status` reports external
+  locators and `storage retire` checks readable text and manifest references, with
+  archive and binary paths outside its coverage. Relocation still needs a
+  versioned lookup that resolves old absolute paths while preserving frozen
+  record bytes and no-follow behavior. Keep opaque reasoning separate from
+  readable summaries. See [status and retirement](../system/STORAGE.md#status-and-retirement)
+  and [legacy locations](../system/STORAGE.md#legacy-locations).
 - **OCI portability:** attest media types/effective image policy before permitting
   registries other than explicit Docker Hub references in the pinned adapter.
 - **Native runtime portability:** hosted Linux and macOS checks cover the
