@@ -161,7 +161,9 @@ passes.
   route and the frozen VM route remain until a retirement change lists what they
   provided that Harbor does not: the VM route kept credentials and controller
   files out of the solver's reach, while Harbor's Codex adapter places a copy of
-  the login inside the solver's container.
+  the login inside the solver's container. Until AGENTS.md's "Keep credentials
+  on the host" guardrail is amended to match the credentials amendment above,
+  Harbor runs only agents that need no login, such as the canary's.
 - **Subagents (2026-12-09, maintainer).** Solvers in the stack comparison may
   start subagents, as in the maintainer's sessions. Skill reads are recorded
   separately for the main run and each subagent.

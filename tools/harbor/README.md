@@ -57,6 +57,8 @@ to the Codex adapter, network enforcement and result files.
 - The Codex adapter uploads the subscription login file into the container and
   never writes it back. A refresh inside a run would leave the host copy stale.
   The solver can read that file.
+  Until the AGENTS.md credential guardrail is amended, run only agents that need
+  no login, such as `nop` and `oracle`.
 - The installed-version check reads merged stdout and stderr. A task image that
   pre-installs Codex must leave no Codex state behind (for example, remove
   `/root/.codex` after a build-time `codex --version`), or a startup warning is

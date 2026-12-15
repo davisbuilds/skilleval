@@ -35,6 +35,12 @@ the sequence.
   one listener-dependent task. See the
   [decision](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
   and [runner observations](ROADMAP.md#development-observations-informing-this-sequence).
+- **Credential guardrail for Harbor** — AGENTS.md says "Keep credentials on the
+  host", but the [credentials amendment](DECISIONS.md#amendments-to-this-decision)
+  accepts a copy of the working login in the solver's container, which Harbor's
+  Codex adapter makes. **Decision needed:** amend the guardrail to match the
+  amendment, or keep the host-only boundary and run solvers another way.
+  Authenticated Harbor runs wait for it.
 - **Login refresh guard** — The 2026-12-09 Harbor 0.27.0 check copied the working
   subscription login into the container and did not exercise refresh. Verify
   the selected client's refresh boundary, record refresh state before and after
