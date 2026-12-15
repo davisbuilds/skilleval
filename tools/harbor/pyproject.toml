@@ -1,0 +1,9 @@
+[project]
+name = "skilleval-harbor"
+version = "0.0.0"
+requires-python = "==3.12.*"
+dependencies = ["harbor==0.27.0"]
+
+[tool.uv]
+required-version = ">=0.13.5"
+exclude-newer = "7 days"
