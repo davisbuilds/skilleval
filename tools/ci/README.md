@@ -47,14 +47,14 @@ exception if they conflict with installation policy.
 
 ## Secret scanner
 
-`build-gitleaks.sh` builds Gitleaks 8.30.1 with Go 1.27.3 and the complete graph in
+`build-gitleaks.sh` builds Gitleaks 8.30.1 with Go 1.27.5 and the complete graph in
 `gitleaks/go.mod` and `gitleaks/go.sum`. It uses the public Go proxy and checksum
 database, disables ambient workspace/toolchain overrides, verifies modules, and
 builds with a read-only module graph. The binary stays outside tracked source.
 
 The upstream release binary predates the patched compiler and archive/crypto
 dependencies selected here. A version pin alone would preserve those older
-components. The graph explicitly updates compress, rardecode, xz, archives, and
+components. The graph explicitly updates brotli, compress, rardecode, xz, archives, and
 the Go crypto/sys/text modules; the lock records the resulting transitive graph.
 Go is only a scanner build dependency, not an application implementation language.
 
