@@ -20,6 +20,12 @@ Ordered by the next evidence gap. Phase dependencies are in [ROADMAP.md](ROADMAP
 - When related work lands, refresh the evidence, retain any unresolved
   remainder, or remove the resolved entry. The roadmap owns selected direction,
   owning references retain durable rationale, and Git records shipped work.
+- A line `Queue: ready (verified <short-sha>, YYYY-MM-DD)` in an entry means
+  the maintainer approved it for unattended agent work after its premise was
+  verified at that commit. It belongs to the nearest heading above it, so a
+  marked entry gets its own `###` heading. Only the maintainer's triage adds
+  it; agents never add it on their own. Remove it when the premise changes or
+  the entry needs a decision.
 
 ## Now: checks before building
 
@@ -190,6 +196,21 @@ Start these after the checks report. Each depends on their results.
   queueing slows docs work. Keep a required check result for every pull request
   and run secret scanning and workflow auditing for every change. See the
   [repository policy](GIT_HISTORY_POLICY.md).
+
+### Study report direction is untested end to end
+
+Paired differences in `study report` are meant to be ON minus OFF
+(`available - absent`, [`study.py`](../../src/skilleval/study.py) lines
+1089-1096). The only end-to-end check uses identical arms
+(`tests/test_explicit_study.py:60-86`), so it passes under either sign. On
+2026-12-16 at 3cffeea, swapping `pair_efficiency`'s arguments and reversing the
+elapsed subtraction left all 96 study, efficiency, acceptance, selection and
+native-host tests passing. Next: on the existing prepared-study fixture, make
+the arms differ in native usage and timing. Assert the sign of the token, cost
+and elapsed deltas, and that each pair joins cells sharing a `pair_id`.
+**Done when** that mutation fails the new test.
+
+Queue: ready (verified 3cffeea, 2026-12-16)
 
 ## Frozen
 
