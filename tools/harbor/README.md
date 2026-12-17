@@ -6,7 +6,7 @@ dependency of the `skilleval` package. skilleval writes Harbor task directories
 and job inputs, runs `harbor run`, and reads the result and transcript files
 Harbor writes. Nothing in `src/skilleval` imports Harbor.
 
-`pyproject.toml` pins `harbor==0.27.0` and `uv.lock` pins every distribution
+`pyproject.toml` pins `harbor==0.28.0` and `uv.lock` pins every distribution
 hash, under the same seven-day release quarantine as the rest of the repository.
 
 ```sh
@@ -52,7 +52,7 @@ Dependabot proposes Harbor updates after an eight-day cooldown. Before merging
 one, run the canary on the updated lock and read Harbor's changelog for changes
 to the Codex adapter, network enforcement and result files.
 
-## Known adapter behaviour (0.27.0)
+## Known adapter behaviour (0.28.0)
 
 - The Codex adapter uploads the subscription login file into the container and
   never writes it back. A refresh inside a run would leave the host copy stale.
