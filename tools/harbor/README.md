@@ -52,13 +52,31 @@ Dependabot proposes Harbor updates after an eight-day cooldown. Before merging
 one, run the canary on the updated lock and read Harbor's changelog for changes
 to the Codex adapter, network enforcement and result files.
 
+## Logged-in runs
+
+The Codex adapter uploads the subscription login file into the solver's
+container and never writes it back. The solver, and any code it runs, can read
+that file. A refresh inside a run would leave the host copy stale and can sign
+out the maintainer's working sessions. The maintainer accepted this on
+2026-12-18 for the working login, under these conditions:
+
+- Agent-phase network stays on the allowlist of login and model hosts that the
+  canary checks. Never widen it for a logged-in run.
+- Record the host login's refresh state before and after each run. Near the
+  client's refresh point, refresh the login on the host first or do not start.
+  Where that point lies is unverified; see the
+  [backlog](../../docs/project/BACKLOG.md).
+- Run one logged-in job at a time. Move to a dedicated login if a run rotates
+  the working login or runs must overlap.
+- Check that a run's retained output holds no copy of the login before keeping
+  or sharing it.
+
+No dispatcher enforces these yet, so check and record them by hand for each
+run until one does. Agents that need no login, such as `nop` and `oracle`, are
+unaffected.
+
 ## Known adapter behaviour (0.28.0)
 
-- The Codex adapter uploads the subscription login file into the container and
-  never writes it back. A refresh inside a run would leave the host copy stale.
-  The solver can read that file.
-  Until the AGENTS.md credential guardrail is amended, run only agents that need
-  no login, such as `nop` and `oracle`.
 - The installed-version check reads merged stdout and stderr. A task image that
   pre-installs Codex must leave no Codex state behind (for example, remove
   `/root/.codex` after a build-time `codex --version`), or a startup warning is

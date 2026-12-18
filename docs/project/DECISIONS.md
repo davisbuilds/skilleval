@@ -164,6 +164,12 @@ passes.
   the login inside the solver's container. Until AGENTS.md's "Keep credentials
   on the host" guardrail is amended to match the credentials amendment above,
   Harbor runs only agents that need no login, such as the canary's.
+- **Credential guardrail (2026-12-18, maintainer).** AGENTS.md now allows a
+  Harbor run of a login-based agent to copy the working subscription login into
+  the solver's container, under the conditions in
+  [tools/harbor](../../tools/harbor/README.md#logged-in-runs). This lifts the
+  limit at the end of the runner amendment above. The host-only boundary still
+  holds everywhere else.
 - **Subagents (2026-12-09, maintainer).** Solvers in the stack comparison may
   start subagents, as in the maintainer's sessions. Skill reads are recorded
   separately for the main run and each subagent.
