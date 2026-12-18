@@ -62,12 +62,14 @@ out the maintainer's working sessions. The maintainer accepted this on
 
 - Agent-phase network stays on the allowlist of login and model hosts that the
   canary checks. Never widen it for a logged-in run.
-- Record the host login's refresh state before and after each run. Near the
-  client's refresh point, refresh the login on the host first or do not start.
-  Where that point lies is unverified; see the
-  [backlog](../../docs/project/BACKLOG.md).
-- Run one logged-in job at a time. Move to a dedicated login if a run rotates
-  the working login or runs must overlap.
+- Record the host login's refresh state before and after each run. Start a
+  batch only if it will finish at least three days before the access token
+  expires; otherwise refresh the login on the host first or do not start. The
+  client is believed to refresh about two days before expiry. That point is
+  unverified; see the [backlog](../../docs/project/BACKLOG.md).
+- Runs may overlap inside that margin. Each container holds its own copy of
+  the login, and a refresh in one would invalidate the others and the host's.
+  Move to a dedicated login if a run rotates the working login.
 - Check that a run's retained output holds no copy of the login before keeping
   or sharing it.
 

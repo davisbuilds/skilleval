@@ -169,7 +169,9 @@ passes.
   the solver's container, under the conditions in
   [tools/harbor](../../tools/harbor/README.md#logged-in-runs). This lifts the
   limit at the end of the runner amendment above. The host-only boundary still
-  holds everywhere else.
+  holds everywhere else. Runs may also overlap on the working login while it is
+  well short of its refresh point, which replaces the credentials amendment's
+  call for a dedicated login once runs become concurrent.
 - **Subagents (2026-12-09, maintainer).** Solvers in the stack comparison may
   start subagents, as in the maintainer's sessions. Skill reads are recorded
   separately for the main run and each subagent.
