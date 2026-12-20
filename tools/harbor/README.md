@@ -42,6 +42,7 @@ It refuses to run when the installed Harbor differs from the pin, then checks:
 | `canary/fix` | `nop` | 0 | The verifier fails an unchanged task |
 | `canary/fix` | `oracle` | 1 | The reference solution and verifier work |
 | `canary/network` | `oracle` | 1 | During the agent phase only the allowlisted login and model hosts answer; the verifier phase has no network |
+| `canary/network-anthropic` | `oracle` | 1 | The same for the Claude Code allowlist: only `api.anthropic.com` answers |
 
 The network task's reward drops to 0 when the agent allowlist is widened
 (`--allow-agent-host example.com`), which was checked on 2026-12-09.
@@ -72,6 +73,24 @@ out the maintainer's working sessions. The maintainer accepted this on
   Move to a dedicated login if a run rotates the working login.
 - Check that a run's retained output holds no copy of the login before keeping
   or sharing it.
+
+The Claude Code adapter takes a subscription token made by
+`claude setup-token` from `CLAUDE_CODE_OAUTH_TOKEN`, when `CLAUDE_FORCE_OAUTH=1`
+is set, and puts it in the solver's environment. The solver, and any code it
+runs, can read it. The token does not refresh, so a run cannot sign out the
+maintainer's working sessions. It is valid for a year, and Claude Code's
+documentation names no way to revoke one token. The maintainer accepted this
+on 2026-12-20, under these conditions:
+
+- Use a token made for runs, never the working login. Keep it on the host,
+  outside Git, in a file only the maintainer can read. Pass it in the
+  environment of the `harbor run` process, never as an argument or in a job
+  file.
+- Agent-phase network stays on the `canary/network-anthropic` allowlist. Never
+  widen it for a logged-in run.
+- Check that a run's retained output holds no copy of the token before keeping
+  or sharing it. A copy found there means the token is exposed: delete the
+  output and tell the maintainer.
 
 No dispatcher enforces these yet, so check and record them by hand for each
 run until one does. Agents that need no login, such as `nop` and `oracle`, are
