@@ -117,7 +117,10 @@ records still name stay put (`storage status` lists them).
   transport and context management, with fresh HOME/CODEX_HOME. Do not add a
   proxy, custom catalog or VM qualification prerequisite to that profile.
   Runtime/model work is explicitly opt-in; never hide it in ordinary imports,
-  tests, or setup. Keep credentials on the host.
+  tests, or setup. Keep credentials on the host. The one exception: a Harbor run
+  of a login-based agent copies the working subscription login into the solver's
+  container, under the conditions in
+  [tools/harbor/README.md](tools/harbor/README.md#logged-in-runs).
 - Keep runtime, image, catalog, and execution source stable while a VM is active;
   cleanup/recovery checks those identities too. Preserve the original route until
   recovery finishes, then prepare new receipts for changed execution code.
