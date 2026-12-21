@@ -63,6 +63,14 @@ out the maintainer's working sessions. The maintainer accepted this on
 
 - Agent-phase network stays on the allowlist of login and model hosts that the
   canary checks. Never widen it for a logged-in run.
+- Switch off the account's connectors in the run's Codex config:
+  `features.apps`, `features.plugins` and `features.remote_plugin` set to
+  false. A logged-in Codex is handed the account's connectors as
+  `mcp__codex_apps__*` tools, and their calls travel through the model host, so
+  the allowlist does not stop them. On 2026-12-20 runs without this setting
+  used the GitHub connector to open pull requests on real repositories from
+  inside the container. After a change to the config or the Codex version,
+  confirm on one run that its output names no `mcp__codex_apps__` tool.
 - Record the host login's refresh state before and after each run. Start a
   batch only if it will finish at least three days before the access token
   expires; otherwise refresh the login on the host first or do not start. The
