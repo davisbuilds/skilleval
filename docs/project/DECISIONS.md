@@ -172,6 +172,11 @@ passes.
   holds everywhere else. Runs may also overlap on the working login while it is
   well short of its refresh point, which replaces the credentials amendment's
   call for a dedicated login once runs become concurrent.
+- **Claude Code token (2026-12-20, maintainer).** The same exception covers a
+  Claude Code subscription token made for runs and placed in the solver's
+  environment, under the conditions in
+  [tools/harbor](../../tools/harbor/README.md#logged-in-runs). The token is
+  valid for a year and no way to revoke one token is documented.
 - **Subagents (2026-12-09, maintainer).** Solvers in the stack comparison may
   start subagents, as in the maintainer's sessions. Skill reads are recorded
   separately for the main run and each subagent.

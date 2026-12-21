@@ -21,6 +21,7 @@ EXPECTATIONS = (
     ("fix", "nop", 0.0),
     ("fix", "oracle", 1.0),
     ("network", "oracle", 1.0),
+    ("network-anthropic", "oracle", 1.0),
 )
 
 
