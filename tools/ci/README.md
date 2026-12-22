@@ -14,16 +14,10 @@ cooldown for npm updates. Renewal checks release age, advisories and available
 publisher evidence before updating the exact pin/lock.
 
 `.node-version` pins the development/CI runtime; the installed Python application
-does not invoke Node. The initial 24.22.3 pin takes a narrow early-release exception
-through 2026-11-18: this [security release](https://nodejs.org/en/blog/release/v24.22.3)
-supersedes 24.22.1 and repairs HTTP/TLS and other defects. It is confined to the
-UI compiler/verification tools and public hosted CI, with package install scripts
-disabled. The maintainer owns this exception; it expires once the seven-day age
-window elapses. Local qualification used the official darwin-arm64 archive,
-verified against the published SHA256
-`ff6e17d4874b76d272212b908cc020d6e815fba5a6c7eaaa06add725840307fd`;
-no local host default was changed. Published checksum agreement is not signature
-verification. CI uses the pinned official setup-node action to obtain its runtime.
+does not invoke Node. Version 24.24.0 is a
+[security release](https://nodejs.org/en/blog/release/v24.24.0) that had passed the
+seven-day release window when adopted. CI uses the pinned official setup-node
+action to obtain its runtime.
 
 ## Workflow audit
 
