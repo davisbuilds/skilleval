@@ -285,8 +285,8 @@ def test_old_plan_generations_keep_unmapped_meaning_and_bytes(prepared, version)
         plan["spec"].pop(field)
     plan.pop("acceptance_policy")
     if version < 3:
-        for task in plan["spec"]["tasks"]:
-            task.pop("mode")
+        for entry in plan["spec"]["tasks"]:
+            entry.pop("mode")
     if version == 1:
         for key in ("invocation_policy", "price_schedule"):
             plan["spec"].pop(key)
@@ -427,8 +427,8 @@ def test_historical_dispatch_without_acceptance_fields_remains_readable(
         plan["spec"].pop(field)
     plan.pop("acceptance_policy")
     if version < 3:
-        for task in plan["spec"]["tasks"]:
-            task.pop("mode")
+        for entry in plan["spec"]["tasks"]:
+            entry.pop("mode")
     if version == 1:
         for key in ("invocation_policy", "price_schedule"):
             plan["spec"].pop(key)
