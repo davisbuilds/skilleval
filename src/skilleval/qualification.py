@@ -23,7 +23,6 @@ import tarfile
 import tempfile
 import threading
 import uuid
-from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
@@ -36,6 +35,7 @@ from skilleval.evidence import (
     _walk,
     verify,
 )
+from skilleval.native_process import signal_group
 from skilleval.workspace import prepare_review
 
 RUNTIME_VERSION = "1.32.3"
@@ -394,12 +394,10 @@ def _invoke(argv: list[str], cwd: Path, env: dict[str, str], timeout: int) -> di
         process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        with suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
+        signal_group(process.pid, signal.SIGKILL)
         process.wait()
     except BaseException:
-        with suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
+        signal_group(process.pid, signal.SIGKILL)
         process.wait()
         raise
     for thread in threads:

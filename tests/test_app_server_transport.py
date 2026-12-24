@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import os
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
+from process_checks import exits
 
 from skilleval import app_server, guest_runner
 from skilleval.accounting import normalize_codex_usage
@@ -66,11 +66,11 @@ elif mode == 'approval':
         'params':{'threadId':'thread-1','turnId':'turn-1'}})
 elif mode == 'timeout':
     subprocess.Popen([sys.executable, '-c',
-        "import signal,time,pathlib,sys; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
-        "print('descendant-ready',file=sys.stderr,flush=True); "
-        "time.sleep(1.5); pathlib.Path('escaped').write_text('bad')"])
+        "import os,signal,time,pathlib,sys; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "pathlib.Path('descendant-pid').write_text(str(os.getpid())); "
+        "print('descendant-ready',file=sys.stderr,flush=True); time.sleep(60)"])
     import time
-    time.sleep(30)
+    time.sleep(60)
 else:
     if mode == 'retry':
         send({'method':'error','params':{'threadId':'thread-1','turnId':'turn-1',
@@ -177,13 +177,12 @@ def test_invalid_rpc_stops_child_and_preserves_failure_evidence(
 
 
 def test_rpc_timeout_retains_partial_stream_and_kills_descendants(tmp_path: Path) -> None:
-    result = execute(tmp_path, "timeout", timeout=1)
+    result = execute(tmp_path, "timeout", timeout=3)
     assert result["timed_out"] is True
     assert result["protocol"]["complete"] is False
     assert result["returncode"] != 0
-    assert 1 <= result["agent_elapsed_seconds"] < 8
+    assert 3 <= result["agent_elapsed_seconds"] < 30
     assert b'"method":"turn/started"' in (tmp_path / "app-server-rpc.jsonl").read_bytes()
     assert "descendant-ready" in (tmp_path / "stderr.log").read_text()
     assert (tmp_path / "final.txt").read_bytes() == b""
-    time.sleep(0.7)
-    assert not (tmp_path / "escaped").exists()
+    assert exits(int((tmp_path / "descendant-pid").read_text()))

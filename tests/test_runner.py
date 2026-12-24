@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -18,10 +19,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from process_checks import exits
 from test_lifecycle import runtime_at
 from test_qualification import docker_archive
 
-from skilleval import evidence, guest_runner, runner
+from skilleval import evidence, guest_runner, native_process, runner
 from skilleval.errors import SkillEvalError
 from skilleval.gateway import HostAuth
 from skilleval.identity import file_digest
@@ -552,22 +554,54 @@ def test_actual_native_child_deadline_retains_streamed_output_and_kills_group(
         "import subprocess,sys,time\n"
         "print(sys.stdin.read(),flush=True)\n"
         "p=subprocess.Popen([sys.executable,'-c',"
-        '"import signal,sys,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);'
+        '"import os,signal,sys,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);'
+        "open('descendant-pid','w').write(str(os.getpid()));"
         "print('descendant-ready',file=sys.stderr,flush=True);"
-        "time.sleep(1.5);open('escaped','w').write('bad')\"])\n"
+        'time.sleep(60)"])\n'
         "print('x'*90000,flush=True)\n"
-        "time.sleep(30)\n"
+        "time.sleep(60)\n"
     )
     result = guest_runner._execute_native(
-        [sys.executable, str(child)], {"PATH": os.defpath}, prompt, tmp_path, tmp_path, 1
+        [sys.executable, str(child)], {"PATH": os.defpath}, prompt, tmp_path, tmp_path, 3
     )
     assert result["timed_out"] is True and result["returncode"] != 0
-    assert 1 <= result["agent_elapsed_seconds"] < 8
+    assert 3 <= result["agent_elapsed_seconds"] < 30
     assert (tmp_path / "events.jsonl").stat().st_size > 90000
     assert (tmp_path / "events.jsonl").read_text().startswith("explicit input")
     assert "descendant-ready" in (tmp_path / "stderr.log").read_text()
-    time.sleep(0.7)
-    assert not (tmp_path / "escaped").exists()
+    assert exits(int((tmp_path / "descendant-pid").read_text()))
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS refuses to signal exited groups")
+def test_stopping_a_group_whose_members_have_exited_is_not_an_error() -> None:
+    process = subprocess.Popen(["true"], start_new_session=True)
+    state = ["ps", "-o", "stat=", "-p", str(process.pid)]
+    deadline = time.monotonic() + 10
+    while not subprocess.check_output(state, text=True).startswith("Z"):
+        assert time.monotonic() < deadline, "the child never exited"
+        time.sleep(0.02)
+    with pytest.raises(PermissionError):
+        os.killpg(process.pid, signal.SIGTERM)
+    native_process._stop(process)
+    assert process.returncode == 0
+
+
+def test_a_live_group_that_cannot_be_signalled_is_still_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process = subprocess.Popen(["sleep", "60"], start_new_session=True)
+
+    def refuse(pgid: int, number: int) -> None:
+        raise PermissionError(pgid, number)
+
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(os, "killpg", refuse)
+            with pytest.raises(PermissionError):
+                native_process.signal_group(process.pid, signal.SIGTERM)
+    finally:
+        process.kill()
+        process.wait()
 
 
 def test_native_streams_use_pipes_instead_of_controller_file_descriptors(tmp_path: Path) -> None:
