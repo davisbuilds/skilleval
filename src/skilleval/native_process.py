@@ -8,6 +8,7 @@ import os
 import selectors
 import signal
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from contextlib import nullcontext, suppress
@@ -26,24 +27,41 @@ class ProcessProtocol(Protocol):
     def receive(self, record: dict[str, Any]) -> list[dict[str, Any]]: ...
 
 
+def _has_live_member(pgid: int) -> bool:
+    listing = subprocess.run(["/bin/ps", "-axo", "pgid=,stat="], capture_output=True, text=True)
+    if listing.returncode != 0:
+        return True
+    rows = (line.split() for line in listing.stdout.splitlines())
+    return any(int(group) == pgid and not state.startswith("Z") for group, state in rows)
+
+
+def signal_group(pgid: int, number: int) -> bool:
+    """Signal a process group; return False once it has no member left to signal."""
+    try:
+        os.killpg(pgid, number)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # WHY: macOS reports EPERM, not ESRCH, when every member has already exited but
+        # has not been reaped. A live member that refuses the signal is still an error.
+        if sys.platform != "darwin" or _has_live_member(pgid):
+            raise
+        return False
+    return True
+
+
 def _stop(process: subprocess.Popen[bytes], *, process_group_grace_seconds: float = 0) -> None:
     grace_deadline = time.monotonic() + process_group_grace_seconds
-    with suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGTERM)
+    signal_group(process.pid, signal.SIGTERM)
     with suppress(subprocess.TimeoutExpired):
         process.wait(timeout=3)
     # WHY: A host MCP descendant may own a separately grouped runtime client. Give
     # its TERM handler time to unwind even when the native leader exited first.
-    while time.monotonic() < grace_deadline:
-        try:
-            os.killpg(process.pid, 0)
-        except ProcessLookupError:
-            break
+    while time.monotonic() < grace_deadline and signal_group(process.pid, 0):
         time.sleep(min(0.02, max(0, grace_deadline - time.monotonic())))
     # WHY: The leader may exit on TERM while its descendants ignore it. Always kill
     # the original group before collecting mutable guest artifacts.
-    with suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)
+    signal_group(process.pid, signal.SIGKILL)
     process.wait(timeout=3)
 
 
