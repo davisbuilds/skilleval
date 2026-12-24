@@ -41,12 +41,6 @@ the sequence.
   one listener-dependent task. See the
   [decision](DECISIONS.md#dr-2026-12-08-measure-an-installed-skill-stack-in-stages-on-borrowed-infrastructure)
   and [runner observations](ROADMAP.md#development-observations-informing-this-sequence).
-- **Credential guardrail for Harbor** — AGENTS.md says "Keep credentials on the
-  host", but the [credentials amendment](DECISIONS.md#amendments-to-this-decision)
-  accepts a copy of the working login in the solver's container, which Harbor's
-  Codex adapter makes. **Decision needed:** amend the guardrail to match the
-  amendment, or keep the host-only boundary and run solvers another way.
-  Authenticated Harbor runs wait for it.
 - **Login refresh guard** — The 2026-12-09 Harbor 0.27.0 check copied the working
   subscription login into the container and did not exercise refresh. Verify
   the selected client's refresh boundary, record refresh state before and after
@@ -174,20 +168,6 @@ Start these after the checks report. Each depends on their results.
   first attempts for the primary comparison. Decide how each analysis handles
   branching revisions and divergent valid judgments. Preserve the other records
   alongside the selection.
-- **macOS process-group cleanup:** investigate intermittent `PermissionError`
-  from `os.killpg` in native timeout cleanup during parallel deterministic tests.
-  A development gate on 2026-11-11 hit `EPERM` in the timeout test's second
-  process-group stop, after the first stop had terminated the leader; the focused
-  rerun, ten instrumented repetitions and a subsequent full gate passed. The
-  original process-group state was not captured, so the cause remains unconfirmed.
-  It recurred on 2026-12-02 in `test_native_leader_exit_grace_reaps_mcp_owned_client`
-  during an automatic-worker-count gate; its focused rerun passed. The failure
-  again occurred in unchanged shared cleanup code, with no captured group state.
-  On recurrence, capture owned group membership and termination state, then test
-  whether redundant teardown can be removed safely. Do not suppress signal failures
-  or weaken descendant cleanup based on successful reruns or without a causal
-  reproduction. This is separate from the Linux guest namespace teardown and
-  independent-lane readiness checks.
 - **CI runs the full gate on docs-only changes** — On 2026-12-09 the
   [CI workflow](../../.github/workflows/ci.yml) runs the deterministic gate and
   distribution build on Linux and macOS for every pull request and `main` push.
