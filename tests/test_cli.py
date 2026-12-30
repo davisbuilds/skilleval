@@ -21,6 +21,30 @@ def test_help_never_needs_a_runtime() -> None:
     assert not result.stderr
 
 
+def test_version_reads_installed_package_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib
+    import importlib.metadata
+
+    import skilleval
+
+    expected = importlib.metadata.version("skilleval")
+    result = invoke("--version")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == f"skilleval {expected}"
+
+    monkeypatch.setattr(
+        importlib.metadata,
+        "version",
+        lambda name: "9.8.7" if name == "skilleval" else expected,
+    )
+    try:
+        importlib.reload(skilleval)
+        assert skilleval.__version__ == "9.8.7"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(skilleval)
+
+
 def test_results_example_prepares_inspects_and_refuses_overwrite(tmp_path: Path) -> None:
     output = tmp_path / "review"
     example = Path(__file__).parents[1] / "examples/results/review/source.json"
