@@ -186,19 +186,22 @@ possible instead of calling the model again. Avoid unrelated requalification.
   `docs/project/BACKLOG.md`. `python3 scripts/check_comments.py` enforces a
   ratchet: after deleting comments run it with `--update`, and never raise a
   count in `.comment-baseline.json`.
-- **Commit and push.** Commit coherent chunks, staging by explicit path and
-  inspecting the staged set. Push your task branch and open a PR once the work
-  is complete and the local gate passes; don't push directly to `main`. Never
-  include private `.local/` evidence. Releases and package publication happen
-  only when the maintainer asks.
+- **Commit and push.** Commit coherent chunks with Conventional Commit subjects
+  (`type(scope): description`, `!` or `BREAKING CHANGE:` for incompatible
+  changes), staging by explicit path and inspecting the staged set. Push your
+  task branch and open a PR once the work is complete and the local gate passes;
+  don't push directly to `main`. Never include private `.local/` evidence.
+  Merging release PRs and package publication happen only when the maintainer
+  asks.
 - **Merge** only under the standing merge authority in the maintainer's
   workspace instructions, or when the maintainer asks. Without those
   instructions in context, leave the PR for the maintainer.
 - **Git:** [GIT_HISTORY_POLICY.md](docs/project/GIT_HISTORY_POLICY.md) owns
-  the merge strategy (merge commits by default) and required checks. `main`
+  the merge strategy (merge commits by default), required checks, commit
+  classification, pre-1.0 SemVer rules, and Release Please workflow. `main`
   requires an up-to-date branch even for administrators, so update a behind
   branch before merging. Request Codex review on PRs when available and resolve
-  actionable threads. Merging deploys and publishes nothing.
+  actionable threads. Merging ordinary PRs deploys and publishes nothing.
 - Public CI uses hosted runners and synthetic inputs, pinned actions/toolchains,
   least permissions, and the deterministic gate. No personal runners, credentials,
   private datasets, or model calls in fork-triggered workflows.

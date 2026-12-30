@@ -47,10 +47,15 @@ The [PR template](.github/pull_request_template.md) provides the review shape;
 omit empty sections and scale detail to the change.
 
 The [repository and CI policy](docs/project/GIT_HISTORY_POLICY.md) defines merge
-and rebase support, required hosted checks, and review expectations. Hosted Linux
-and macOS checks run the same deterministic gate; they do not qualify native VM
-execution. Workflow changes also need the [CI-tool checks](tools/ci/README.md).
-Release automation and package-registry publication are separate work.
+and rebase support, required hosted checks, Conventional Commit classification,
+pre-1.0 SemVer rules, and review expectations. Because squash merging is
+disabled, every retained non-merge commit needs a Conventional Commit subject
+(`type(scope): description`, with `!` or a `BREAKING CHANGE:` footer for
+incompatible changes). Hosted Linux and macOS checks run the same deterministic
+gate and commit validator; they do not qualify native VM execution. Workflow
+changes also need the [CI-tool checks](tools/ci/README.md). Release Please
+drafts `CHANGELOG.md` and release PRs for maintainer review; GitHub Releases do
+not publish to PyPI.
 
 Original project work uses [Apache-2.0](LICENSE). Contributions are supplied under
 that license unless explicitly stated otherwise. Preserve the distinct MIT notice
