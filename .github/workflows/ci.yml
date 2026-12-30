@@ -34,6 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.5"
@@ -41,6 +42,27 @@ jobs:
           enable-cache: false
       - name: Install locked dependencies
         run: uv sync --locked
+      - name: Classify PR commit subjects
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run --locked python scripts/check_commit_subjects.py "$BASE_SHA"
+      - name: Classify pushed main commit subjects
+        if: github.event_name == 'push'
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.after }}
+        run: uv run --locked python scripts/check_commit_subjects.py "$BASE_SHA" "$HEAD_SHA"
+      - name: Classify complete unreleased main history
+        if: github.event_name == 'push'
+        env:
+          HEAD_SHA: ${{ github.event.after }}
+        run: uv run --locked python scripts/check_commit_subjects.py --unreleased "$HEAD_SHA"
+      - name: Classify unreleased commit subjects on manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: uv run --locked python scripts/check_commit_subjects.py --unreleased "$HEAD_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
